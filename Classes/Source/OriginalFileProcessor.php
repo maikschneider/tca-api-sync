@@ -82,6 +82,9 @@ final class OriginalFileProcessor implements FileProcessorInterface
         if (!$normalizedParams instanceof NormalizedParams) {
             throw new \RuntimeException('An absolute file URL needs the current request.', 1796662002);
         }
+        if (str_starts_with($publicUrl, '//')) {
+            return ($normalizedParams->isHttps() ? 'https:' : 'http:') . $publicUrl;
+        }
 
         return rtrim($normalizedParams->getSiteUrl(), '/') . '/' . ltrim($publicUrl, '/');
     }

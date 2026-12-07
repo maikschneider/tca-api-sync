@@ -6,6 +6,7 @@ namespace MaikSchneider\TcaApiSync\Tests\Functional\Source;
 
 use MaikSchneider\TcaApiSync\Tests\Functional\AbstractSourceTestCase;
 use PHPUnit\Framework\Attributes\Test;
+use TYPO3\CMS\Core\Database\ConnectionPool;
 
 final class OriginalFileProcessorTest extends AbstractSourceTestCase
 {
@@ -40,6 +41,20 @@ final class OriginalFileProcessorTest extends AbstractSourceTestCase
         self::assertNull($reference['alternative']);
         self::assertArrayNotHasKey('uid_local', $reference);
         self::assertArrayNotHasKey('hidden', $reference);
+    }
+
+    #[Test]
+    public function aSchemeRelativeFileUrlKeepsItsHost(): void
+    {
+        $connection = $this->get(ConnectionPool::class)->getConnectionForTable('sys_file_storage');
+        $configuration = (string)$connection->select(['configuration'], 'sys_file_storage', ['uid' => 1])->fetchOne();
+        $connection->update('sys_file_storage', [
+            'configuration' => str_replace('</language>', '<field index="baseUri"><value index="vDEF">//cdn.example.test/files/</value></field></language>', $configuration),
+        ], ['uid' => 1]);
+
+        $members = $this->json($this->list('/_api/sync-content?filters[root]=1'))['hydra:member'];
+
+        self::assertSame('http://cdn.example.test/files/manual/screen.png', $members[0]['image'][0]['url']);
     }
 
     #[Test]
