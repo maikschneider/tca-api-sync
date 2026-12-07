@@ -16,6 +16,7 @@ use TYPO3\CMS\Core\Cache\CacheManager;
 use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Database\Query\Restriction\DeletedRestriction;
+use TYPO3\CMS\Core\Database\ReferenceIndex;
 use TYPO3\CMS\Core\DataHandling\DataHandler;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 
@@ -35,6 +36,7 @@ final class FinalizeStep extends AbstractStep
         private readonly ConnectionPool $connectionPool,
         private readonly CacheManager $cacheManager,
         private readonly TcaRepositoryInterface $tcaRepository,
+        private readonly ReferenceIndex $referenceIndex,
     ) {
     }
 
@@ -83,6 +85,9 @@ final class FinalizeStep extends AbstractStep
             }
             $connection->update($table, $values, ['uid' => (int)$row['uid']]);
             $changedSorting = $changedSorting || ($sortby !== null && isset($values[$sortby]));
+            if (array_intersect_key($values, array_flip($linkColumns)) !== []) {
+                $this->referenceIndex->updateRefIndexTable($table, (int)$row['uid']);
+            }
         }
 
         if ($changedSorting && $table === 'pages') {
@@ -115,6 +120,7 @@ final class FinalizeStep extends AbstractStep
         $connection = $this->connectionPool->getConnectionForTable('sys_file_reference');
         foreach ($references as $reference) {
             $connection->update('sys_file_reference', ['link' => $this->resolvePlaceholders((string)$reference['link'], $local)], ['uid' => (int)$reference['uid']]);
+            $this->referenceIndex->updateRefIndexTable('sys_file_reference', (int)$reference['uid']);
         }
     }
 

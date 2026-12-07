@@ -115,6 +115,21 @@ final class FinalizeTest extends AbstractTargetTestCase
         );
     }
 
+    #[Test]
+    public function theReferenceIndexKnowsLinksToRecordsCreatedInTheSameRun(): void
+    {
+        $this->changeSource('tt_content', 2, ['bodytext' => '<p><a href="t3://record?identifier=tt_content&amp;uid=4">Section text</a></p>']);
+
+        self::assertSyncSucceeded($this->sync('pages'));
+        self::assertSyncSucceeded($this->sync('tt_content'));
+
+        $content = $this->synced('tt_content');
+        $references = $this->get(ConnectionPool::class)->getConnectionForTable('sys_refindex')
+            ->select(['ref_uid'], 'sys_refindex', ['tablename' => 'tt_content', 'recuid' => $content['test:tt_content:2']['uid'], 'field' => 'bodytext', 'ref_table' => 'tt_content'])
+            ->fetchFirstColumn();
+        self::assertSame([(int)$content['test:tt_content:4']['uid']], array_map(intval(...), $references));
+    }
+
     /**
      * @return list<int> local sorting of the copies of source pages 2 and 4
      */
