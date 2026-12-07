@@ -86,6 +86,20 @@ final class TransformationsTest extends AbstractTargetTestCase
     }
 
     #[Test]
+    public function aReferenceOverrideRemovedInTheSourceIsRemovedOnTheTarget(): void
+    {
+        self::assertSyncSucceeded($this->sync('pages'));
+        self::assertSyncSucceeded($this->sync('tt_content'));
+        $content = (int)$this->synced('tt_content')['test:tt_content:1']['uid'];
+        self::assertSame('Overridden title', $this->references($content)[0]['title']);
+
+        $this->changeSource('sys_file_reference', 1, ['title' => null]);
+        self::assertSyncSucceeded($this->sync('tt_content'));
+
+        self::assertNull($this->references($content)[0]['title']);
+    }
+
+    #[Test]
     public function aPreviewDownloadsNoFiles(): void
     {
         self::assertSyncSucceeded($this->sync('pages'));

@@ -7,6 +7,7 @@ namespace MaikSchneider\TcaApiSync\Target;
 use Cobweb\ExternalImport\Step\ReadDataStep;
 use Cobweb\ExternalImport\Step\StoreDataStep;
 use Cobweb\ExternalImport\Step\TransformDataStep;
+use MaikSchneider\TcaApiSync\EventListener\PrepareFileSubstructure;
 use MaikSchneider\TcaApiSync\Step\FinalizeStep;
 use MaikSchneider\TcaApiSync\Step\ImportFilesStep;
 use MaikSchneider\TcaApiSync\Step\PrepareReferencesStep;
@@ -333,7 +334,7 @@ final class SyncConfiguration
             $children['sys_language_uid'] = ['field' => $languageField];
         }
         foreach ($referenceFields as $field) {
-            $substructure[$column . '_ref_' . $field] = ['arrayPath' => 'reference/' . $field];
+            $substructure[$column . '_ref_' . $field] = ['field' => PrepareFileSubstructure::REFERENCE_PREFIX . $field];
             $children[$field] = ['field' => $column . '_ref_' . $field];
         }
 

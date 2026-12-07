@@ -38,6 +38,12 @@ final class ImportFilesStep extends AbstractStep
      */
     public const METADATA_FIELDS = ['title', 'description', 'alternative'];
 
+    /**
+     * Reference properties the source has as null: external_import does not
+     * pass null to child records, FinalizeStep clears them.
+     */
+    public const NULL_REFERENCE_FIELDS = 'tca_api_sync_null_reference_fields';
+
     /** @var array<string, int> "<source id>:<source file uid>" => local file uid, for links to files */
     private static array $importedFiles = [];
 
@@ -58,6 +64,7 @@ final class ImportFilesStep extends AbstractStep
         /** @var array<string, string> $folders file column => combined folder identifier */
         $folders = $this->getParameter('folders') ?? [];
         $records = $this->getData()->getRecords();
+        $nullReferenceFields = [];
 
         try {
             foreach ($records as $index => $record) {
@@ -70,6 +77,11 @@ final class ImportFilesStep extends AbstractStep
                     $this->updateMetadata($uid, $record, $column);
                     $records[$index][$column] = $uid;
                     self::$importedFiles[$sourceId . ':' . (int)($record[$column . '_uid'] ?? 0)] = $uid;
+                    foreach ($record as $key => $value) {
+                        if ($value === null && str_starts_with((string)$key, $column . '_ref_')) {
+                            $nullReferenceFields[(int)($record['_sync']['uid'] ?? 0)][$column][$uid][] = substr((string)$key, \strlen($column . '_ref_'));
+                        }
+                    }
                 }
             }
         } catch (CriticalFailureException $e) {
@@ -80,6 +92,7 @@ final class ImportFilesStep extends AbstractStep
         }
 
         $this->getData()->setRecords($records);
+        $this->getData()->addExtraData(self::NULL_REFERENCE_FIELDS, $nullReferenceFields);
     }
 
     /**

@@ -12,6 +12,7 @@ use MaikSchneider\TcaApiSync\Target\OriginColumn;
 use MaikSchneider\TcaApiSync\Transformation\LinkTransformation;
 use Symfony\Component\DependencyInjection\Attribute\Autoconfigure;
 use TYPO3\CMS\Core\Cache\CacheManager;
+use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Database\Query\Restriction\DeletedRestriction;
 use TYPO3\CMS\Core\DataHandling\DataHandler;
@@ -85,6 +86,42 @@ final class FinalizeStep extends AbstractStep
 
         if ($changedSorting && $table === 'pages') {
             $this->cacheManager->flushCachesInGroup('pages');
+        }
+        $this->clearReferenceOverrides($table, $sourceId, $local);
+    }
+
+    /**
+     * Sets reference properties to null that are null in the source, so the
+     * reference uses the metadata of its file again.
+     *
+     * @param array<string, array<string, mixed>> $local
+     */
+    private function clearReferenceOverrides(string $table, string $sourceId, array $local): void
+    {
+        /** @var array<int, array<string, array<int, list<string>>>> $nullFields source uid => column => local file uid => fields */
+        $nullFields = $this->getData()->getExtraData()[ImportFilesStep::NULL_REFERENCE_FIELDS] ?? [];
+        foreach ($nullFields as $uid => $columns) {
+            $row = $local[OriginColumn::key($sourceId, $table, $uid)] ?? null;
+            if ($row === null) {
+                continue;
+            }
+            foreach ($columns as $column => $files) {
+                foreach ($files as $file => $fields) {
+                    foreach ($fields as $field) {
+                        $qb = $this->connectionPool->getQueryBuilderForTable('sys_file_reference');
+                        $qb->update('sys_file_reference')
+                            ->set($field, null)
+                            ->where(
+                                $qb->expr()->eq('uid_foreign', $qb->createNamedParameter((int)$row['uid'], Connection::PARAM_INT)),
+                                $qb->expr()->eq('tablenames', $qb->createNamedParameter($table)),
+                                $qb->expr()->eq('fieldname', $qb->createNamedParameter($column)),
+                                $qb->expr()->eq('uid_local', $qb->createNamedParameter($file, Connection::PARAM_INT)),
+                                $qb->expr()->isNotNull($field),
+                            )
+                            ->executeStatement();
+                    }
+                }
+            }
         }
     }
 
