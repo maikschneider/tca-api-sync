@@ -39,6 +39,13 @@ abstract class AbstractTargetTestCase extends AbstractSyncTestCase
     /** @var array<string, string> */
     private array $responses = [];
 
+    /**
+     * Changes a page of the source response before the target reads it.
+     *
+     * @var (\Closure(array<string, mixed>): array<string, mixed>)|null
+     */
+    protected ?\Closure $alterSourceResponse = null;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -55,7 +62,7 @@ abstract class AbstractTargetTestCase extends AbstractSyncTestCase
     {
         putenv('SYNC_TEST_URL');
         putenv('SYNC_TEST_KEY');
-        SyncContext::stop();
+        SyncContext::reset();
         parent::tearDown();
     }
 
@@ -108,6 +115,14 @@ abstract class AbstractTargetTestCase extends AbstractSyncTestCase
     }
 
     /**
+     * @param array<string, mixed> $values
+     */
+    protected function changeSource(string $table, int $uid, array $values): void
+    {
+        $this->get(ConnectionPool::class)->getConnectionForTable($table)->update($table, $values, ['uid' => $uid]);
+    }
+
+    /**
      * @return array<string, mixed>
      */
     protected function row(string $table, int $uid): array
@@ -150,8 +165,12 @@ abstract class AbstractTargetTestCase extends AbstractSyncTestCase
             $response = $this->executeFrontendSubRequest((new InternalRequest($url))->withHeader('X-API-Key', $this->apiKey));
             self::assertSame(200, $response->getStatusCode(), (string)$response->getBody());
             $body = (string)$response->getBody();
+            $data = json_decode($body, true, 512, JSON_THROW_ON_ERROR);
+            if ($this->alterSourceResponse !== null) {
+                $body = json_encode(($this->alterSourceResponse)($data), JSON_THROW_ON_ERROR);
+            }
             $this->responses[$this->responseKey((new InternalRequest($url))->getUri())] = $body;
-            $next = json_decode($body, true, 512, JSON_THROW_ON_ERROR)['hydra:view']['hydra:next'] ?? null;
+            $next = $data['hydra:view']['hydra:next'] ?? null;
             $url = \is_string($next) ? 'http://localhost' . $next : null;
         }
     }

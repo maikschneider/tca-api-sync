@@ -23,6 +23,7 @@ final class SyncConfigurationTest extends AbstractTargetTestCase
     #[Test]
     public function recordsArriveFromEveryPageOfTheSourceWithOriginKeys(): void
     {
+        self::assertSyncSucceeded($this->sync('pages'));
         self::assertSyncSucceeded($this->sync('tt_content'));
 
         self::assertCount(3, $this->requests);

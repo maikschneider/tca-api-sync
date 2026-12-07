@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace MaikSchneider\TcaApiSync\Target;
 
+use Cobweb\ExternalImport\Step\TransformDataStep;
+use MaikSchneider\TcaApiSync\Step\PrepareReferencesStep;
 use MaikSchneider\TcaApiSync\Transformation\OriginTransformation;
 
 /**
@@ -160,6 +162,9 @@ final class SyncConfiguration
             'priority' => $this->priority,
             'groups' => [self::GROUP, self::GROUP . ':' . $this->sourceId],
             'description' => sprintf('Synchronises %s from TCA API source "%s"', $this->table, $this->sourceId),
+            'customSteps' => [
+                ['class' => PrepareReferencesStep::class, 'position' => 'before:' . TransformDataStep::class],
+            ],
             self::GROUP => [
                 'sourceId' => $this->sourceId,
                 'urlEnv' => $this->urlEnv,

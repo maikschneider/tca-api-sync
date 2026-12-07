@@ -36,7 +36,12 @@ final readonly class InjectRuntimeConfiguration
             return;
         }
 
-        [$anchor, $sourceRoot] = $this->anchorAndSourceRoot($sync);
+        try {
+            [$anchor, $sourceRoot] = $this->anchorAndSourceRoot($sync);
+        } catch (CriticalFailureException $e) {
+            SyncContext::markAborted($sync['sourceId'], (int)$configuration->getGeneralConfigurationProperty('priority'));
+            throw $e;
+        }
         $configuration->setStoragePid($anchor);
         $columns = $configuration->getRawColumnsConfiguration();
         $columns['pid']['transformations'][20]['mapping']['default'] = $anchor;
