@@ -65,6 +65,27 @@ final class TransformationsTest extends AbstractTargetTestCase
     }
 
     #[Test]
+    public function aSingleFileFieldIsImportedLikeAList(): void
+    {
+        // TCA API serializes a field with maxitems 1 as a single object
+        $this->alterSourceResponse = static function (array $data): array {
+            foreach ($data['hydra:member'] as $index => $member) {
+                if (\is_array($member['image'] ?? null) && \count($member['image']) === 1) {
+                    $data['hydra:member'][$index]['image'] = $member['image'][0];
+                }
+            }
+
+            return $data;
+        };
+        self::assertSyncSucceeded($this->sync('pages'));
+        self::assertSyncSucceeded($this->sync('tt_content'));
+
+        $references = $this->references((int)$this->synced('tt_content')['test:tt_content:1']['uid']);
+        self::assertCount(1, $references);
+        self::assertSame('Overridden title', $references[0]['title']);
+    }
+
+    #[Test]
     public function aPreviewDownloadsNoFiles(): void
     {
         self::assertSyncSucceeded($this->sync('pages'));
