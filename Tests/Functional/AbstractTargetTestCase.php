@@ -76,7 +76,7 @@ abstract class AbstractTargetTestCase extends AbstractSyncTestCase
     /**
      * @return array<int, list<string>> external_import messages per severity
      */
-    protected function sync(string $table): array
+    protected function sync(string $table, string $previewStep = ''): array
     {
         $this->readSource(self::RESOURCES[$table]);
         $this->requests = [];
@@ -90,7 +90,10 @@ abstract class AbstractTargetTestCase extends AbstractSyncTestCase
             return Create::promiseFor($body === null ? new Response(404) : new Response(200, ['Content-Type' => 'application/ld+json'], $body));
         };
 
-        return $this->get(Importer::class)->synchronize($table, 'test');
+        $importer = $this->get(Importer::class);
+        $importer->setPreviewStep($previewStep);
+
+        return $importer->synchronize($table, 'test');
     }
 
     /**

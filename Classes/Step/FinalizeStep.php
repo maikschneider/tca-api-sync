@@ -38,6 +38,9 @@ final class FinalizeStep extends AbstractStep
 
     public function run(): void
     {
+        if ($this->importer->isPreview()) {
+            return;
+        }
         $table = $this->importer->getExternalConfiguration()->getTable();
         $sourceId = (string)$this->getParameter('sourceId');
         /** @var array<string, string> $parentFields column => key in _sync */

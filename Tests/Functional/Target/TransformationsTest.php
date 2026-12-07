@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MaikSchneider\TcaApiSync\Tests\Functional\Target;
 
+use MaikSchneider\TcaApiSync\Step\ImportFilesStep;
 use MaikSchneider\TcaApiSync\Tests\Functional\AbstractTargetTestCase;
 use PHPUnit\Framework\Attributes\Test;
 use TYPO3\CMS\Core\Database\ConnectionPool;
@@ -61,6 +62,18 @@ final class TransformationsTest extends AbstractTargetTestCase
             ->select(['title', 'description', 'alternative'], 'sys_file_metadata', ['file' => $file, 'sys_language_uid' => 0])
             ->fetchAssociative();
         self::assertSame(['title' => 'Screen', 'description' => 'A screenshot', 'alternative' => 'Screenshot of the editor'], $metadata);
+    }
+
+    #[Test]
+    public function aPreviewDownloadsNoFiles(): void
+    {
+        self::assertSyncSucceeded($this->sync('pages'));
+
+        $this->sync('tt_content', ImportFilesStep::class);
+
+        $qb = $this->get(ConnectionPool::class)->getQueryBuilderForTable('sys_file');
+        $files = $qb->count('uid')->from('sys_file')->where($qb->expr()->like('identifier', $qb->createNamedParameter('/synchronised/%')))->executeQuery()->fetchOne();
+        self::assertSame(0, (int)$files);
     }
 
     #[Test]

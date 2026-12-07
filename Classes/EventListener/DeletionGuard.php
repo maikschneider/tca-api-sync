@@ -53,7 +53,7 @@ final readonly class DeletionGuard
 
         $table = $configuration->getTable();
         $this->assertWithinLimit($importer, $table, (string)$sync['sourceId'], \count($uids));
-        if ($table === 'pages') {
+        if ($table === 'pages' && !$importer->isPreview()) {
             $this->rescueLocalRecords($importer, $uids);
         }
     }

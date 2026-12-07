@@ -51,6 +51,9 @@ final class ImportFilesStep extends AbstractStep
 
     public function run(): void
     {
+        if ($this->importer->isPreview()) {
+            return;
+        }
         $sourceId = (string)$this->getParameter('sourceId');
         /** @var array<string, string> $folders file column => combined folder identifier */
         $folders = $this->getParameter('folders') ?? [];
