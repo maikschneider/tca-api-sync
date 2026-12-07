@@ -60,6 +60,10 @@ can only be read with an API key.
     Serves file references with the original file URL, its SHA1 and the
     reference fields, instead of processed images.
 
+``RawValueProcessor``
+    Serves the stored value. ``SourceResource`` sets it for link fields, so
+    the target receives the typolink instead of a URL of the source site.
+
 ``_sync``
     Every record gets this virtual property. For values of columns that are
     not in the TCA, extend :php:`SyncMetaCallback`, override

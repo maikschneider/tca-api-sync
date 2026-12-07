@@ -131,6 +131,20 @@ final class TransformationsTest extends AbstractTargetTestCase
     }
 
     #[Test]
+    public function aLinkFieldKeepsItsTypolink(): void
+    {
+        $this->changeSource('tt_content', 2, ['header_link' => 't3://page?uid=3 _blank']);
+
+        self::assertSyncSucceeded($this->sync('pages'));
+        self::assertSyncSucceeded($this->sync('tt_content'));
+
+        self::assertSame(
+            sprintf('t3://page?uid=%d _blank', $this->synced('pages')['test:pages:3']['uid']),
+            $this->synced('tt_content')['test:tt_content:2']['header_link'],
+        );
+    }
+
+    #[Test]
     public function aLinkToARecordDeletedInTheSameRunIsRemoved(): void
     {
         $this->changeSource('tt_content', 2, ['bodytext' => '<p><a href="t3://record?identifier=synctest&amp;uid=4">Section text</a></p>']);

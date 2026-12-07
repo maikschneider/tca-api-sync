@@ -10,7 +10,7 @@ use MaikSchneider\TcaApiSync\Source\SourceResource;
 return SourceResource::define(
     table: 'tt_content',
     resourceName: 'sync-content',
-    columns: ['CType', 'colPos', 'header', 'bodytext', 'image' => ['processor' => OriginalFileProcessor::class]],
+    columns: ['CType', 'colPos', 'header', 'header_link', 'bodytext', 'image' => ['processor' => OriginalFileProcessor::class]],
     filters: [
         'root' => [InPageTreeFilter::class, ['mode' => 'records', 'rootDoktype' => 1]],
     ],

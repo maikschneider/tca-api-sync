@@ -31,11 +31,11 @@ final class SourceResource
     ): array {
         $exposedColumns = [];
         foreach ($columns as $key => $value) {
-            if (\is_string($value)) {
-                $exposedColumns[$value] = ['groups' => ['list']];
-            } else {
-                $exposedColumns[(string)$key] = ['groups' => ['list']] + $value;
+            [$column, $options] = \is_string($value) ? [$value, []] : [(string)$key, $value];
+            if (($GLOBALS['TCA'][$table]['columns'][$column]['config']['type'] ?? '') === 'link') {
+                $options['processor'] ??= RawValueProcessor::class;
             }
+            $exposedColumns[$column] = ['groups' => ['list']] + $options;
         }
         foreach ($filters as $name => $filter) {
             // TCA API skips a filter the request does not send, unless it has a default
