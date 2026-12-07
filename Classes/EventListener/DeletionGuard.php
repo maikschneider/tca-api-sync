@@ -29,8 +29,8 @@ use TYPO3\CMS\Core\Utility\GeneralUtility;
  *   synchronised records) aborts the run without any deletion, unless
  *   deletion.allowMass is set.
  * - Deleting a page would delete everything below it. Local pages and local
- *   records on the deleted pages are moved to a collection page below the
- *   target root first.
+ *   records of any table on the deleted pages are moved to a collection page
+ *   below the target root first.
  */
 #[AsEventListener('tca-api-sync/deletion-guard')]
 final readonly class DeletionGuard
@@ -90,6 +90,7 @@ final readonly class DeletionGuard
     private function rescueLocalRecords(Importer $importer, array $pages): void
     {
         $commands = [];
+        $tables = $this->tablesOnPages();
         $parents = $pages;
         while ($parents !== []) {
             $next = [];
@@ -101,14 +102,12 @@ final readonly class DeletionGuard
                     $next[] = (int)$page['uid'];
                 }
             }
-            foreach (OriginColumn::tables() as $table) {
-                if ($table === 'pages') {
-                    continue;
-                }
+            foreach ($tables as $table => $parentFields) {
                 foreach ($this->rowsOnPages($table, $parents) as $record) {
-                    if ($record[OriginColumn::NAME] === '') {
-                        $commands[$table][(int)$record['uid']] = true;
+                    if (($record[OriginColumn::NAME] ?? '') !== '' || array_filter(array_intersect_key($record, $parentFields)) !== []) {
+                        continue;
                     }
+                    $commands[$table][(int)$record['uid']] = true;
                 }
             }
             $parents = $next;
@@ -139,6 +138,34 @@ final readonly class DeletionGuard
     }
 
     /**
+     * Tables whose records can lie on a page, with the fields that point at
+     * an inline parent. A record with an inline parent goes with that parent.
+     * Inline children of synchronised tables are local records of their own.
+     *
+     * @return array<string, array<string, true>>
+     */
+    private function tablesOnPages(): array
+    {
+        $parentFields = [];
+        foreach ($GLOBALS['TCA'] as $columns) {
+            foreach ($columns['columns'] ?? [] as $column) {
+                $config = $column['config'] ?? [];
+                if (\in_array($config['type'] ?? '', ['inline', 'file'], true) && isset($config['foreign_table'], $config['foreign_field'])) {
+                    $parentFields[$config['foreign_table']][$config['foreign_field']] = true;
+                }
+            }
+        }
+        $tables = [];
+        foreach ($GLOBALS['TCA'] as $table => $configuration) {
+            if ($table !== 'pages' && (int)($configuration['ctrl']['rootLevel'] ?? 0) !== 1) {
+                $tables[$table] = OriginColumn::isDefinedFor($table) ? [] : $parentFields[$table] ?? [];
+            }
+        }
+
+        return $tables;
+    }
+
+    /**
      * @param list<int> $pages
      * @return list<array<string, mixed>>
      */
@@ -146,7 +173,7 @@ final readonly class DeletionGuard
     {
         $qb = $this->queryBuilder($table);
 
-        return $qb->select('uid', OriginColumn::NAME)
+        return $qb->select('*')
             ->from($table)
             ->where($qb->expr()->in('pid', $qb->createNamedParameter($pages, ArrayParameterType::INTEGER)))
             ->executeQuery()

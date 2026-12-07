@@ -6,6 +6,7 @@ namespace MaikSchneider\TcaApiSync\Tests\Functional\Target;
 
 use MaikSchneider\TcaApiSync\Tests\Functional\AbstractTargetTestCase;
 use PHPUnit\Framework\Attributes\Test;
+use TYPO3\CMS\Core\Database\ConnectionPool;
 
 final class DeletionGuardTest extends AbstractTargetTestCase
 {
@@ -71,5 +72,30 @@ final class DeletionGuardTest extends AbstractTargetTestCase
         self::assertSame($collection, (int)$this->row('tt_content', $localContent)['pid']);
         self::assertSame(0, (int)$this->row('tt_content', $localContent)['deleted']);
         self::assertSame('Local text', $this->row('tt_content', 201)['header'], 'the local record elsewhere stays untouched');
+    }
+
+    #[Test]
+    public function localRecordsOfTablesWithoutSynchronisationMoveToTheCollectionPage(): void
+    {
+        self::assertSyncSucceeded($this->sync('pages'));
+        self::assertSyncSucceeded($this->sync('tt_content'));
+        $chapter = (int)$this->synced('pages')['test:pages:2']['uid'];
+        $content = (int)$this->synced('tt_content')['test:tt_content:2']['uid'];
+        $dataHandler = $this->dataHandler([
+            'sys_category' => ['NEW1' => ['pid' => $chapter, 'title' => 'Local category']],
+        ]);
+        self::assertSame([], $dataHandler->errorLog);
+        $category = (int)$dataHandler->substNEWwithIDs['NEW1'];
+        $connection = $this->get(ConnectionPool::class)->getConnectionForTable('sys_file_reference');
+        $connection->insert('sys_file_reference', ['pid' => $chapter, 'uid_local' => 1, 'uid_foreign' => $content, 'tablenames' => 'tt_content', 'fieldname' => 'image']);
+        $reference = (int)$connection->lastInsertId();
+
+        $this->changeSource('pages', 2, ['hidden' => 1]);
+        self::assertSyncSucceeded($this->sync('pages'));
+
+        $collection = (int)$this->row('sys_category', $category)['pid'];
+        self::assertSame('Orphaned local content', $this->row('pages', $collection)['title']);
+        self::assertSame(0, (int)$this->row('sys_category', $category)['deleted']);
+        self::assertNotSame($collection, (int)$this->row('sys_file_reference', $reference)['pid'], 'a child record goes with its parent');
     }
 }
