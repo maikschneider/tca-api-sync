@@ -1,0 +1,23 @@
+{
+	"name": "maikschneider/tca-api-sync-test",
+	"description": "Functional test fixture: source resources and the target configuration that synchronises them",
+	"license": "GPL-2.0-or-later",
+	"type": "typo3-cms-extension",
+	"require": {
+		"maikschneider/tca-api-sync": "*"
+	},
+	"autoload": {
+		"psr-4": {
+			"MaikSchneider\\SyncTest\\": "Classes"
+		}
+	},
+	"extra": {
+		"typo3/cms": {
+			"Package": {
+				"providesPackages": {}
+			},
+			"extension-key": "sync_test",
+			"version": "1.0.0"
+		}
+	}
+}
