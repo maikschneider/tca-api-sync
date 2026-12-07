@@ -1,0 +1,73 @@
+<?php
+
+declare(strict_types=1);
+
+namespace MaikSchneider\TcaApiSync\Tests\Functional\Target;
+
+use MaikSchneider\TcaApiSync\Tests\Functional\AbstractTargetTestCase;
+use PHPUnit\Framework\Attributes\Test;
+use Psr\Log\LogLevel;
+use TYPO3\CMS\Core\Core\Environment;
+use TYPO3\CMS\Core\Log\Writer\FileWriter;
+
+final class SyncConfigurationTest extends AbstractTargetTestCase
+{
+    protected array $configurationToUseInTestInstance = [
+        'LOG' => [
+            'writerConfiguration' => [
+                LogLevel::DEBUG => [FileWriter::class => ['logFileInfix' => 'sync-test']],
+            ],
+        ],
+    ];
+
+    #[Test]
+    public function recordsArriveFromEveryPageOfTheSourceWithOriginKeys(): void
+    {
+        self::assertSyncSucceeded($this->sync('tt_content'));
+
+        self::assertCount(3, $this->requests);
+        foreach ($this->requests as $request) {
+            parse_str($request->getUri()->getQuery(), $query);
+            self::assertSame(['root' => '1'], $query['filters']);
+            self::assertSame('2', $query['itemsPerPage']);
+            self::assertSame('localhost', $request->getUri()->getHost());
+        }
+
+        $synced = $this->synced('tt_content');
+        ksort($synced);
+        self::assertSame(
+            ['test:tt_content:1', 'test:tt_content:2', 'test:tt_content:3', 'test:tt_content:4', 'test:tt_content:5'],
+            array_keys($synced),
+        );
+        self::assertSame('Kapiteltext', $synced['test:tt_content:5']['header']);
+        self::assertSame(1, (int)$synced['test:tt_content:5']['sys_language_uid']);
+        self::assertSame((int)$synced['test:tt_content:2']['uid'], (int)$synced['test:tt_content:5']['l18n_parent']);
+        self::assertSame('Local text', $this->row('tt_content', 201)['header']);
+    }
+
+    #[Test]
+    public function theApiKeyIsNeitherInTheTcaNorInTheLog(): void
+    {
+        $this->sync('tt_content');
+
+        self::assertStringNotContainsString($this->apiKey, serialize($GLOBALS['TCA']));
+        $logs = '';
+        foreach (glob(Environment::getVarPath() . '/log/*.log') ?: [] as $logFile) {
+            $logs .= file_get_contents($logFile);
+        }
+        self::assertStringContainsString('[DEBUG]', $logs, 'debug logging is on');
+        self::assertStringNotContainsString($this->apiKey, $logs);
+    }
+
+    #[Test]
+    public function aMissingEnvironmentVariableAbortsTheRun(): void
+    {
+        putenv('SYNC_TEST_KEY');
+
+        $messages = $this->sync('tt_content');
+
+        self::assertSyncAborted($messages);
+        self::assertSame([], $this->requests);
+        self::assertSame([], $this->synced('tt_content'));
+    }
+}

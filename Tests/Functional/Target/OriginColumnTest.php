@@ -10,6 +10,12 @@ use TYPO3\CMS\Core\Database\ConnectionPool;
 
 final class OriginColumnTest extends AbstractTargetTestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->importCSVDataSet(__DIR__ . '/../Fixtures/target_synced.csv');
+    }
+
     #[Test]
     public function everyTableWithTheOriginInItsTcaGetsAnIndexedColumn(): void
     {

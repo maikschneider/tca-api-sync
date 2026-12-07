@@ -1,0 +1,17 @@
+base: 'http://target.localhost/'
+dependencies:
+  - maikschneider/sync-test
+languages:
+  -
+    title: English
+    enabled: true
+    locale: en_US
+    base: /
+    languageId: 0
+  -
+    title: German
+    enabled: true
+    locale: de_DE
+    base: /de/
+    languageId: 1
+rootPageId: 100

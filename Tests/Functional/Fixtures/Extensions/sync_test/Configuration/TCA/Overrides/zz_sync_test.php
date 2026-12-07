@@ -2,9 +2,23 @@
 
 declare(strict_types=1);
 
-use MaikSchneider\TcaApiSync\Target\OriginColumn;
+use MaikSchneider\TcaApiSync\Target\SyncConfiguration;
 
 defined('TYPO3') or die();
 
-OriginColumn::addToTca('pages');
-OriginColumn::addToTca('tt_content');
+SyncConfiguration::create(sourceId: 'test', table: 'pages')
+    ->endpoint(urlEnv: 'SYNC_TEST_URL', path: '/_api/sync-pages', apiKeyEnv: 'SYNC_TEST_KEY')
+    ->anchor(sourceRootSetting: 'syncTest.sourceRoot', doktype: 1)
+    ->priority(100)
+    ->itemsPerPage(2)
+    ->columns(['title', 'nav_title', 'doktype'])
+    ->constant('hidden', 0)
+    ->apply();
+
+SyncConfiguration::create(sourceId: 'test', table: 'tt_content')
+    ->endpoint(urlEnv: 'SYNC_TEST_URL', path: '/_api/sync-content', apiKeyEnv: 'SYNC_TEST_KEY')
+    ->anchor(sourceRootSetting: 'syncTest.sourceRoot', doktype: 1)
+    ->priority(200)
+    ->itemsPerPage(2)
+    ->columns(['CType', 'colPos', 'header', 'bodytext'])
+    ->apply();

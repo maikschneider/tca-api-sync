@@ -1,0 +1,5 @@
+settings:
+  syncTest.sourceRoot:
+    label: 'Uid of the source root page to synchronise below this site root'
+    type: int
+    default: 0

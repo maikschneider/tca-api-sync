@@ -4,23 +4,93 @@ declare(strict_types=1);
 
 namespace MaikSchneider\TcaApiSync\Tests\Functional;
 
+use Cobweb\ExternalImport\Importer;
+use GuzzleHttp\Promise\Create;
+use GuzzleHttp\Psr7\Response;
+use MaikSchneider\ApiKey\Key\ApiKeyCreator;
+use MaikSchneider\TcaApiSync\Context\SyncContext;
+use Psr\Http\Message\RequestInterface;
+use Psr\Http\Message\UriInterface;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\DataHandling\DataHandler;
 use TYPO3\CMS\Core\Localization\LanguageServiceFactory;
+use TYPO3\CMS\Core\Type\ContextualFeedbackSeverity;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
+use TYPO3\TestingFramework\Core\Functional\Framework\Frontend\InternalRequest;
 
 /**
- * Site "target" (http://target.localhost/, root 100) holds the synchronised
- * tree of Fixtures/target.csv; be_users 2 is an admin.
+ * Source and target live in one instance: site "source" (root 1) serves the
+ * tree of Fixtures/source.csv, site "target" (root 100, the anchor) receives it
+ * as configured in the sync_test fixture extension. be_users 2 is an admin.
+ *
+ * sync() first reads the source resource page by page through real frontend
+ * sub-requests, then runs external_import against an HTTP mock that answers
+ * with those responses, so the target sees exactly what the source serves.
  */
 abstract class AbstractTargetTestCase extends AbstractSyncTestCase
 {
+    protected const RESOURCES = ['pages' => '/_api/sync-pages', 'tt_content' => '/_api/sync-content'];
+
+    protected string $apiKey = '';
+
+    /** @var list<RequestInterface> */
+    protected array $requests = [];
+
+    /** @var array<string, string> */
+    private array $responses = [];
+
     protected function setUp(): void
     {
         parent::setUp();
 
+        $this->importCSVDataSet(__DIR__ . '/Fixtures/source.csv');
         $this->importCSVDataSet(__DIR__ . '/Fixtures/target.csv');
+        $this->apiKey = $this->get(ApiKeyCreator::class)->create('Sync')->secret;
+        putenv('SYNC_TEST_URL=http://localhost/');
+        putenv('SYNC_TEST_KEY=' . $this->apiKey);
         $GLOBALS['LANG'] = $this->get(LanguageServiceFactory::class)->createFromUserPreferences($this->setUpBackendUser(2));
+    }
+
+    protected function tearDown(): void
+    {
+        putenv('SYNC_TEST_URL');
+        putenv('SYNC_TEST_KEY');
+        SyncContext::stop();
+        parent::tearDown();
+    }
+
+    /**
+     * @return array<int, list<string>> external_import messages per severity
+     */
+    protected function sync(string $table): array
+    {
+        $this->readSource(self::RESOURCES[$table]);
+        $this->requests = [];
+        $GLOBALS['TYPO3_CONF_VARS']['HTTP']['handler']['tca_api_sync_test'] = fn (callable $handler): callable => function (RequestInterface $request): mixed {
+            $this->requests[] = $request;
+            $body = $request->getHeaderLine('X-API-Key') === $this->apiKey ? ($this->responses[$this->responseKey($request->getUri())] ?? null) : null;
+
+            return Create::promiseFor($body === null ? new Response(404) : new Response(200, ['Content-Type' => 'application/ld+json'], $body));
+        };
+
+        return $this->get(Importer::class)->synchronize($table, 'test');
+    }
+
+    /**
+     * @param array<int, list<string>> $messages
+     */
+    protected static function assertSyncSucceeded(array $messages): void
+    {
+        self::assertSame([], $messages[ContextualFeedbackSeverity::ERROR->value] ?? [], 'errors');
+        self::assertSame([], $messages[ContextualFeedbackSeverity::WARNING->value] ?? [], 'warnings');
+    }
+
+    /**
+     * @param array<int, list<string>> $messages
+     */
+    protected static function assertSyncAborted(array $messages): void
+    {
+        self::assertNotSame([], ($messages[ContextualFeedbackSeverity::ERROR->value] ?? []) + ($messages[ContextualFeedbackSeverity::WARNING->value] ?? []), 'abort message');
     }
 
     /**
@@ -48,5 +118,50 @@ abstract class AbstractTargetTestCase extends AbstractSyncTestCase
         self::assertIsArray($row, sprintf('%s:%d exists', $table, $uid));
 
         return $row;
+    }
+
+    /**
+     * The live, not deleted rows of a table with the given origin prefix, keyed by origin.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    protected function synced(string $table): array
+    {
+        $qb = $this->get(ConnectionPool::class)->getQueryBuilderForTable($table);
+        $qb->getRestrictions()->removeAll();
+        $rows = $qb->select('*')
+            ->from($table)
+            ->where($qb->expr()->like('tx_tcaapisync_origin', $qb->createNamedParameter('test:%')), $qb->expr()->eq('deleted', 0))
+            ->orderBy('uid')
+            ->executeQuery()
+            ->fetchAllAssociative();
+
+        return array_column($rows, null, 'tx_tcaapisync_origin');
+    }
+
+    /**
+     * Follows hydra:next like the target's paginator and keeps every page.
+     */
+    private function readSource(string $path): void
+    {
+        $this->responses = [];
+        $url = 'http://localhost' . $path . '?' . http_build_query(['itemsPerPage' => 2, 'filters' => ['root' => 1]]);
+        while ($url !== null) {
+            $response = $this->executeFrontendSubRequest((new InternalRequest($url))->withHeader('X-API-Key', $this->apiKey));
+            self::assertSame(200, $response->getStatusCode(), (string)$response->getBody());
+            $body = (string)$response->getBody();
+            $this->responses[$this->responseKey((new InternalRequest($url))->getUri())] = $body;
+            $next = json_decode($body, true, 512, JSON_THROW_ON_ERROR)['hydra:view']['hydra:next'] ?? null;
+            $url = \is_string($next) ? 'http://localhost' . $next : null;
+        }
+    }
+
+    private function responseKey(UriInterface $uri): string
+    {
+        parse_str($uri->getQuery(), $query);
+        $query['page'] ??= '1';
+        ksort($query);
+
+        return $uri->getPath() . '?' . http_build_query($query);
     }
 }
