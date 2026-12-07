@@ -22,7 +22,9 @@ final class EndRun
         if ($sync === null) {
             return;
         }
-        SyncContext::finish((string)$sync['sourceId'], $importer->getExternalConfiguration()->getTable(), $importer->isProcessAborted());
+        if (!$importer->isPreview()) {
+            SyncContext::finish((string)$sync['sourceId'], $importer->getExternalConfiguration()->getTable(), $importer->isProcessAborted());
+        }
         SyncContext::stop();
     }
 }

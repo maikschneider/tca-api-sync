@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MaikSchneider\TcaApiSync\Tests\Functional\Target;
 
+use Cobweb\ExternalImport\Step\ReportStep;
 use MaikSchneider\TcaApiSync\Tests\Functional\AbstractTargetTestCase;
 use PHPUnit\Framework\Attributes\Test;
 
@@ -76,6 +77,22 @@ final class PrepareReferencesTest extends AbstractTargetTestCase
 
         self::assertSyncAborted($this->sync('tt_content'));
         self::assertSame([], $this->synced('tt_content'));
+    }
+
+    #[Test]
+    public function aPreviewOfThePagesKeepsTheirAbort(): void
+    {
+        $this->alterSourceResponse = static function (array $data): array {
+            array_pop($data['hydra:member']);
+
+            return $data;
+        };
+        self::assertSyncAborted($this->sync('pages'));
+        $this->alterSourceResponse = null;
+
+        $this->sync('pages', ReportStep::class);
+
+        self::assertSyncAborted($this->sync('tt_content'));
     }
 
     #[Test]
