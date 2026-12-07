@@ -1,0 +1,8 @@
+# cat=deletion; type=int+; label=Deletions always allowed: a run may delete this many records of a table without further check
+deletion.minimum = 5
+# cat=deletion; type=int+; label=Deletion share in percent: a run may delete up to this share of the synchronised records of a table
+deletion.ratio = 20
+# cat=deletion; type=boolean; label=Allow mass deletion: switches the limit off, e.g. for the one run after a large part of the source was removed
+deletion.allowMass = 0
+# cat=deletion; type=string; label=Title of the page below the target root that receives local pages and records of deleted pages
+orphanPageTitle = Orphaned local content

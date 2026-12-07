@@ -1,0 +1,194 @@
+<?php
+
+declare(strict_types=1);
+
+namespace MaikSchneider\TcaApiSync\EventListener;
+
+use Cobweb\ExternalImport\Event\DeleteRecordsPreprocessEvent;
+use Cobweb\ExternalImport\Exception\CriticalFailureException;
+use Cobweb\ExternalImport\Importer;
+use Doctrine\DBAL\ArrayParameterType;
+use MaikSchneider\TcaApiSync\Context\SyncContext;
+use MaikSchneider\TcaApiSync\Target\OriginColumn;
+use MaikSchneider\TcaApiSync\Target\SyncConfiguration;
+use TYPO3\CMS\Core\Attribute\AsEventListener;
+use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
+use TYPO3\CMS\Core\Database\Connection;
+use TYPO3\CMS\Core\Database\ConnectionPool;
+use TYPO3\CMS\Core\Database\Query\QueryBuilder;
+use TYPO3\CMS\Core\Database\Query\Restriction\DeletedRestriction;
+use TYPO3\CMS\Core\DataHandling\DataHandler;
+use TYPO3\CMS\Core\Type\ContextualFeedbackSeverity;
+use TYPO3\CMS\Core\Utility\GeneralUtility;
+
+/**
+ * Runs before external_import deletes the records that are gone from the
+ * source. Inserts and updates of the run are already written at this point.
+ *
+ * - Deleting more than max(deletion.minimum, deletion.ratio % of the
+ *   synchronised records) aborts the run without any deletion, unless
+ *   deletion.allowMass is set.
+ * - Deleting a page would delete everything below it. Local pages and local
+ *   records on the deleted pages are moved to a collection page below the
+ *   target root first.
+ */
+#[AsEventListener('tca-api-sync/deletion-guard')]
+final readonly class DeletionGuard
+{
+    public function __construct(
+        private ConnectionPool $connectionPool,
+        private ExtensionConfiguration $extensionConfiguration,
+    ) {
+    }
+
+    public function __invoke(DeleteRecordsPreprocessEvent $event): void
+    {
+        $importer = $event->getImporter();
+        $configuration = $importer->getExternalConfiguration();
+        $sync = $configuration->getGeneralConfiguration()[SyncConfiguration::GROUP] ?? null;
+        $uids = array_values(array_map(intval(...), $event->getRecords()));
+        if ($sync === null || $uids === []) {
+            return;
+        }
+
+        $table = $configuration->getTable();
+        $this->assertWithinLimit($importer, $table, (string)$sync['sourceId'], \count($uids));
+        if ($table === 'pages') {
+            $this->rescueLocalRecords($importer, $uids);
+        }
+    }
+
+    private function assertWithinLimit(Importer $importer, string $table, string $sourceId, int $deletions): void
+    {
+        $settings = $this->extensionConfiguration->get('tca_api_sync');
+        if ((bool)($settings['deletion']['allowMass'] ?? false)) {
+            return;
+        }
+        $qb = $this->queryBuilder($table);
+        $synchronised = (int)$qb->count('uid')
+            ->from($table)
+            ->where($qb->expr()->like(OriginColumn::NAME, $qb->createNamedParameter($sourceId . ':' . $table . ':%')))
+            ->executeQuery()
+            ->fetchOne();
+        $allowed = max((int)($settings['deletion']['minimum'] ?? 5), (int)floor($synchronised * (int)($settings['deletion']['ratio'] ?? 20) / 100));
+        if ($deletions > $allowed) {
+            $message = sprintf(
+                'Synchronisation of %s stopped before deleting %d of %d records, the limit is %d. Check the source, or set deletion.allowMass for one run.',
+                $table,
+                $deletions,
+                $synchronised,
+                $allowed,
+            );
+            $importer->addMessage($message);
+            throw new CriticalFailureException($message, 1796666001);
+        }
+    }
+
+    /**
+     * @param list<int> $pages
+     */
+    private function rescueLocalRecords(Importer $importer, array $pages): void
+    {
+        $commands = [];
+        $parents = $pages;
+        while ($parents !== []) {
+            $next = [];
+            foreach ($this->rowsOnPages('pages', $parents) as $page) {
+                if ($page[OriginColumn::NAME] === '') {
+                    // Moving the page takes everything below it along
+                    $commands['pages'][(int)$page['uid']] = true;
+                } else {
+                    $next[] = (int)$page['uid'];
+                }
+            }
+            foreach (OriginColumn::tables() as $table) {
+                if ($table === 'pages') {
+                    continue;
+                }
+                foreach ($this->rowsOnPages($table, $parents) as $record) {
+                    if ($record[OriginColumn::NAME] === '') {
+                        $commands[$table][(int)$record['uid']] = true;
+                    }
+                }
+            }
+            $parents = $next;
+        }
+        if ($commands === []) {
+            return;
+        }
+
+        $target = $this->orphanPage();
+        $cmdmap = [];
+        foreach ($commands as $table => $uids) {
+            foreach (array_keys($uids) as $uid) {
+                $cmdmap[$table][$uid] = ['move' => $target];
+            }
+        }
+        $dataHandler = GeneralUtility::makeInstance(DataHandler::class);
+        $dataHandler->start([], $cmdmap);
+        $dataHandler->process_cmdmap();
+        if ($dataHandler->errorLog !== []) {
+            throw new CriticalFailureException('Local records below deleted pages could not be moved: ' . implode(' ', $dataHandler->errorLog), 1796666002);
+        }
+        foreach ($commands as $table => $uids) {
+            $importer->addMessage(
+                sprintf('Moved local %s %s to page %d, because their page was deleted in the source.', $table, implode(', ', array_keys($uids)), $target),
+                ContextualFeedbackSeverity::NOTICE,
+            );
+        }
+    }
+
+    /**
+     * @param list<int> $pages
+     * @return list<array<string, mixed>>
+     */
+    private function rowsOnPages(string $table, array $pages): array
+    {
+        $qb = $this->queryBuilder($table);
+
+        return $qb->select('uid', OriginColumn::NAME)
+            ->from($table)
+            ->where($qb->expr()->in('pid', $qb->createNamedParameter($pages, ArrayParameterType::INTEGER)))
+            ->executeQuery()
+            ->fetchAllAssociative();
+    }
+
+    private function orphanPage(): int
+    {
+        $anchor = SyncContext::anchor();
+        $title = (string)($this->extensionConfiguration->get('tca_api_sync', 'orphanPageTitle') ?: 'Orphaned local content');
+        $qb = $this->queryBuilder('pages');
+        $uid = $qb->select('uid')
+            ->from('pages')
+            ->where(
+                $qb->expr()->eq('pid', $qb->createNamedParameter($anchor, Connection::PARAM_INT)),
+                $qb->expr()->eq('title', $qb->createNamedParameter($title)),
+                $qb->expr()->eq('sys_language_uid', 0),
+                $qb->expr()->eq(OriginColumn::NAME, $qb->createNamedParameter('')),
+            )
+            ->executeQuery()
+            ->fetchOne();
+        if ($uid !== false) {
+            return (int)$uid;
+        }
+
+        $doktype = (int)($this->connectionPool->getConnectionForTable('pages')->select(['doktype'], 'pages', ['uid' => $anchor])->fetchOne() ?: 1);
+        $dataHandler = GeneralUtility::makeInstance(DataHandler::class);
+        $dataHandler->start(['pages' => ['NEW_orphans' => ['pid' => $anchor, 'title' => $title, 'doktype' => $doktype, 'hidden' => 0]]], []);
+        $dataHandler->process_datamap();
+        $uid = (int)($dataHandler->substNEWwithIDs['NEW_orphans'] ?? 0);
+        if ($uid === 0) {
+            throw new CriticalFailureException('The page for local records of deleted pages could not be created: ' . implode(' ', $dataHandler->errorLog), 1796666003);
+        }
+
+        return $uid;
+    }
+
+    private function queryBuilder(string $table): QueryBuilder
+    {
+        $qb = $this->connectionPool->getQueryBuilderForTable($table);
+        $qb->getRestrictions()->removeAll()->add(new DeletedRestriction());
+
+        return $qb;
+    }
+}
