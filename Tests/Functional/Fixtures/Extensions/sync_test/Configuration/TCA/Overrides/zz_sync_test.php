@@ -23,4 +23,5 @@ SyncConfiguration::create(sourceId: 'test', table: 'tt_content')
     ->columns(['CType', 'colPos', 'header', 'bodytext'])
     ->files('image', '1:/synchronised/', ['title', 'description', 'alternative', 'link', 'crop', 'tx_synctest_focus'])
     ->links(['bodytext'], ['synctest' => 'tt_content'])
+    ->parentField('tx_synctest_parent', 'parent')
     ->apply();

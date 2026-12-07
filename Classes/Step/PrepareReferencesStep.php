@@ -79,6 +79,11 @@ final class PrepareReferencesStep extends AbstractStep
             return;
         }
 
+        $meta = [];
+        foreach ($records as $record) {
+            $meta[$this->meta($record)['uid']] = $record['_sync'];
+        }
+        $this->getData()->addExtraData(FinalizeStep::META, $meta);
         $this->getData()->setRecords(array_values($records));
     }
 

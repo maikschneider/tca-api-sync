@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace MaikSchneider\TcaApiSync\Tests\Unit\Target;
 
+use Cobweb\ExternalImport\Step\StoreDataStep;
 use Cobweb\ExternalImport\Step\TransformDataStep;
+use MaikSchneider\TcaApiSync\Step\FinalizeStep;
 use MaikSchneider\TcaApiSync\Step\PrepareReferencesStep;
 use MaikSchneider\TcaApiSync\Target\SyncConfiguration;
 use MaikSchneider\TcaApiSync\Target\TcaApiPaginator;
@@ -61,6 +63,11 @@ final class SyncConfigurationTest extends UnitTestCase
             'description' => 'Synchronises tx_demo from TCA API source "demo-source"',
             'customSteps' => [
                 ['class' => PrepareReferencesStep::class, 'position' => 'before:' . TransformDataStep::class],
+                [
+                    'class' => FinalizeStep::class,
+                    'position' => 'after:' . StoreDataStep::class,
+                    'parameters' => ['sourceId' => 'demo-source', 'parentFields' => [], 'linkColumns' => []],
+                ],
             ],
             'tca_api_sync' => [
                 'sourceId' => 'demo-source',

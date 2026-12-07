@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace MaikSchneider\TcaApiSync\Target;
 
+use Cobweb\ExternalImport\Step\StoreDataStep;
 use Cobweb\ExternalImport\Step\TransformDataStep;
+use MaikSchneider\TcaApiSync\Step\FinalizeStep;
 use MaikSchneider\TcaApiSync\Step\ImportFilesStep;
 use MaikSchneider\TcaApiSync\Step\PrepareReferencesStep;
 use MaikSchneider\TcaApiSync\Transformation\LinkTransformation;
@@ -58,6 +60,9 @@ final class SyncConfiguration
 
     /** @var array<string, string> */
     private array $recordLinks = [];
+
+    /** @var array<string, string> */
+    private array $parentFields = [];
 
     private function __construct(
         private readonly string $sourceId,
@@ -135,6 +140,18 @@ final class SyncConfiguration
     }
 
     /**
+     * Points a column that exists only in SQL, like the foreign_field of inline
+     * children, at the local record of the source uid in `_sync.<metaKey>`.
+     * The source provides that value with a SyncMetaCallback subclass.
+     */
+    public function parentField(string $column, string $metaKey): self
+    {
+        $this->parentFields[$column] = $metaKey;
+
+        return $this;
+    }
+
+    /**
      * Downloads the files of a file column, served by OriginalFileProcessor, into
      * a local folder and recreates the references with their own properties.
      *
@@ -203,6 +220,11 @@ final class SyncConfiguration
             'description' => sprintf('Synchronises %s from TCA API source "%s"', $this->table, $this->sourceId),
             'customSteps' => [
                 ['class' => PrepareReferencesStep::class, 'position' => 'before:' . TransformDataStep::class],
+                [
+                    'class' => FinalizeStep::class,
+                    'position' => 'after:' . StoreDataStep::class,
+                    'parameters' => ['sourceId' => $this->sourceId, 'parentFields' => $this->parentFields, 'linkColumns' => $this->linkColumns],
+                ],
             ],
             self::GROUP => [
                 'sourceId' => $this->sourceId,
