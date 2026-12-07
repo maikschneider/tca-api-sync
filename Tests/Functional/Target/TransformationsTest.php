@@ -118,6 +118,21 @@ final class TransformationsTest extends AbstractTargetTestCase
     }
 
     #[Test]
+    public function theReferenceIndexKnowsReferenceLinksToRecordsCreatedInTheSameRun(): void
+    {
+        $this->changeSource('sys_file_reference', 2, ['link' => 't3://record?identifier=tt_content&uid=4']);
+
+        self::assertSyncSucceeded($this->sync('pages'));
+        self::assertSyncSucceeded($this->sync('tt_content'));
+
+        $content = (int)$this->synced('tt_content')['test:tt_content:4']['uid'];
+        $references = $this->get(ConnectionPool::class)->getConnectionForTable('sys_refindex')
+            ->select(['ref_uid'], 'sys_refindex', ['tablename' => 'sys_file_reference', 'recuid' => $this->references($content)[0]['uid'], 'field' => 'link', 'ref_table' => 'tt_content'])
+            ->fetchFirstColumn();
+        self::assertSame([$content], array_map(intval(...), $references));
+    }
+
+    #[Test]
     public function aReferenceLinkToAFileOfTheSameRunPointsAtTheLocalFile(): void
     {
         $this->changeSource('sys_file_reference', 1, ['link' => 't3://file?uid=2']);
