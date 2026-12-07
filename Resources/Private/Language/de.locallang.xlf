@@ -7,6 +7,18 @@
 				<source>TCA API Sync</source>
 				<target>TCA API Sync</target>
 			</trans-unit>
+			<trans-unit id="synced.title" resname="synced.title">
+				<source>Synchronised from "%s"</source>
+				<target>Synchronisiert aus „%s“</target>
+			</trans-unit>
+			<trans-unit id="synced.form" resname="synced.form">
+				<source>This record is maintained in the source and overwritten by every synchronisation. Change it there, or create a local record next to it.</source>
+				<target>Dieser Datensatz wird in der Quelle gepflegt und bei jeder Synchronisation überschrieben. Ändern Sie ihn dort oder legen Sie daneben einen lokalen Datensatz an.</target>
+			</trans-unit>
+			<trans-unit id="synced.locked" resname="synced.locked">
+				<source>%s %d is synchronised from "%s" and can only be changed in the source.</source>
+				<target>%s %d wird aus „%s“ synchronisiert und kann nur in der Quelle geändert werden.</target>
+			</trans-unit>
 		</body>
 	</file>
 </xliff>

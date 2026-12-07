@@ -6,6 +6,15 @@
 			<trans-unit id="extension.title" resname="extension.title">
 				<source>TCA API Sync</source>
 			</trans-unit>
+			<trans-unit id="synced.title" resname="synced.title">
+				<source>Synchronised from "%s"</source>
+			</trans-unit>
+			<trans-unit id="synced.form" resname="synced.form">
+				<source>This record is maintained in the source and overwritten by every synchronisation. Change it there, or create a local record next to it.</source>
+			</trans-unit>
+			<trans-unit id="synced.locked" resname="synced.locked">
+				<source>%s %d is synchronised from "%s" and can only be changed in the source.</source>
+			</trans-unit>
 		</body>
 	</file>
 </xliff>
