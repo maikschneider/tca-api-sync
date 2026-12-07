@@ -1,0 +1,140 @@
+<?php
+
+declare(strict_types=1);
+
+namespace MaikSchneider\TcaApiSync\Step;
+
+use Cobweb\ExternalImport\Exception\CriticalFailureException;
+use Cobweb\ExternalImport\Step\AbstractStep;
+use Symfony\Component\DependencyInjection\Attribute\Autoconfigure;
+use TYPO3\CMS\Core\Core\Environment;
+use TYPO3\CMS\Core\Database\Connection;
+use TYPO3\CMS\Core\Database\ConnectionPool;
+use TYPO3\CMS\Core\Http\RequestFactory;
+use TYPO3\CMS\Core\Resource\Enum\DuplicationBehavior;
+use TYPO3\CMS\Core\Resource\Folder;
+use TYPO3\CMS\Core\Resource\StorageRepository;
+use TYPO3\CMS\Core\Type\ContextualFeedbackSeverity;
+use TYPO3\CMS\Core\Utility\GeneralUtility;
+
+/**
+ * Runs before the transformation: downloads the original file of every
+ * synchronised file reference into a local folder and replaces the URL with
+ * the local sys_file uid. A file with the same SHA1 in that folder is reused.
+ *
+ * Every failure aborts the run, because a missing file would remove the
+ * reference. This is a step and not a transformation: external_import
+ * swallows a CriticalFailureException thrown by a user function
+ * (TransformDataStep::applyUserFunction()) and stores what it has.
+ */
+#[Autoconfigure(public: true, shared: false)]
+final class ImportFilesStep extends AbstractStep
+{
+    /** @var array<string, int> "<source id>:<source file uid>" => local file uid, for links to files */
+    private static array $importedFiles = [];
+
+    public function __construct(
+        private readonly RequestFactory $requestFactory,
+        private readonly StorageRepository $storageRepository,
+        private readonly ConnectionPool $connectionPool,
+    ) {
+    }
+
+    public function run(): void
+    {
+        $sourceId = (string)$this->getParameter('sourceId');
+        /** @var array<string, string> $folders file column => combined folder identifier */
+        $folders = $this->getParameter('folders') ?? [];
+        $records = $this->getData()->getRecords();
+
+        try {
+            foreach ($records as $index => $record) {
+                foreach ($folders as $column => $folder) {
+                    $url = $record[$column] ?? null;
+                    if (!\is_string($url) || $url === '') {
+                        continue;
+                    }
+                    $uid = $this->import($folder, $url, (string)($record[$column . '_name'] ?? ''), (string)($record[$column . '_sha1'] ?? ''));
+                    $records[$index][$column] = $uid;
+                    self::$importedFiles[$sourceId . ':' . (int)($record[$column . '_uid'] ?? 0)] = $uid;
+                }
+            }
+        } catch (CriticalFailureException $e) {
+            $this->importer->addMessage($e->getMessage(), ContextualFeedbackSeverity::ERROR);
+            $this->abortFlag = true;
+
+            return;
+        }
+
+        $this->getData()->setRecords($records);
+    }
+
+    /**
+     * The local uid of a source file imported in this process, if any.
+     */
+    public static function localFile(string $sourceId, int $sourceFileUid): ?int
+    {
+        return self::$importedFiles[$sourceId . ':' . $sourceFileUid] ?? null;
+    }
+
+    private function import(string $folderIdentifier, string $url, string $name, string $sha1): int
+    {
+        try {
+            $folder = $this->folder($folderIdentifier);
+
+            return $this->existingFile($folder, $sha1)
+                ?? $this->download($folder, $url, $name !== '' ? $name : basename((string)parse_url($url, PHP_URL_PATH)), $sha1);
+        } catch (CriticalFailureException $e) {
+            throw $e;
+        } catch (\Throwable $e) {
+            throw new CriticalFailureException(sprintf('File %s could not be imported: %s', $url, $e->getMessage()), 1796665001, $e);
+        }
+    }
+
+    private function folder(string $combinedIdentifier): Folder
+    {
+        [$storageUid, $path] = GeneralUtility::trimExplode(':', $combinedIdentifier, false, 2);
+        $storage = $this->storageRepository->findByUid((int)$storageUid)
+            ?? throw new CriticalFailureException(sprintf('The file storage of folder "%s" does not exist.', $combinedIdentifier), 1796665003);
+
+        return $storage->hasFolder($path) ? $storage->getFolder($path) : $storage->createFolder($path);
+    }
+
+    private function existingFile(Folder $folder, string $sha1): ?int
+    {
+        if ($sha1 === '') {
+            return null;
+        }
+        $qb = $this->connectionPool->getQueryBuilderForTable('sys_file');
+        $uid = $qb->select('uid')
+            ->from('sys_file')
+            ->where(
+                $qb->expr()->eq('storage', $qb->createNamedParameter($folder->getStorage()->getUid(), Connection::PARAM_INT)),
+                $qb->expr()->eq('sha1', $qb->createNamedParameter($sha1)),
+                $qb->expr()->like('identifier', $qb->createNamedParameter($qb->escapeLikeWildcards($folder->getIdentifier()) . '%')),
+                $qb->expr()->eq('missing', 0),
+            )
+            ->setMaxResults(1)
+            ->executeQuery()
+            ->fetchOne();
+
+        return $uid === false ? null : (int)$uid;
+    }
+
+    private function download(Folder $folder, string $url, string $name, string $sha1): int
+    {
+        $content = (string)$this->requestFactory->request($url)->getBody();
+        if ($sha1 !== '' && sha1($content) !== $sha1) {
+            throw new CriticalFailureException(sprintf('File %s does not match its SHA1 checksum.', $url), 1796665002);
+        }
+        $temporaryFile = GeneralUtility::tempnam('tca_api_sync_');
+        GeneralUtility::writeFile($temporaryFile, $content);
+        try {
+            return $folder->addFile($temporaryFile, $name, DuplicationBehavior::RENAME)->getUid();
+        } finally {
+            if (is_file($temporaryFile) && str_starts_with($temporaryFile, Environment::getVarPath())) {
+                unlink($temporaryFile);
+            }
+        }
+    }
+}

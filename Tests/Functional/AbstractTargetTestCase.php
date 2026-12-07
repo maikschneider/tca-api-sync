@@ -46,6 +46,13 @@ abstract class AbstractTargetTestCase extends AbstractSyncTestCase
      */
     protected ?\Closure $alterSourceResponse = null;
 
+    /**
+     * File contents the source serves, by URL path.
+     *
+     * @var array<string, string>
+     */
+    protected array $sourceFiles = [];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -75,6 +82,9 @@ abstract class AbstractTargetTestCase extends AbstractSyncTestCase
         $this->requests = [];
         $GLOBALS['TYPO3_CONF_VARS']['HTTP']['handler']['tca_api_sync_test'] = fn (callable $handler): callable => function (RequestInterface $request): mixed {
             $this->requests[] = $request;
+            if (isset($this->sourceFiles[$request->getUri()->getPath()])) {
+                return Create::promiseFor(new Response(200, [], $this->sourceFiles[$request->getUri()->getPath()]));
+            }
             $body = $request->getHeaderLine('X-API-Key') === $this->apiKey ? ($this->responses[$this->responseKey($request->getUri())] ?? null) : null;
 
             return Create::promiseFor($body === null ? new Response(404) : new Response(200, ['Content-Type' => 'application/ld+json'], $body));

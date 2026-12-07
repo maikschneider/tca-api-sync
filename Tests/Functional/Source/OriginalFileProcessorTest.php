@@ -29,6 +29,7 @@ final class OriginalFileProcessorTest extends AbstractSourceTestCase
             'mimeType' => 'image/png',
             'size' => 68,
             'refUid' => 1,
+            'sorting' => 1,
             'metadata' => ['title' => 'Screen', 'description' => 'A screenshot', 'alternative' => 'Screenshot of the editor'],
         ], array_diff_key($members[0]['image'][0], ['reference' => true]));
 

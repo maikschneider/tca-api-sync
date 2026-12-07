@@ -41,6 +41,7 @@ final class OriginalFileProcessor implements FileProcessorInterface
             'mimeType' => $file->getMimeType(),
             'size' => $file->getSize(),
             'refUid' => $fileReference->getUid(),
+            'sorting' => (int)$fileReference->getReferenceProperty('sorting_foreign'),
             'metadata' => [
                 'title' => $metadata['title'] ?? null,
                 'description' => $metadata['description'] ?? null,

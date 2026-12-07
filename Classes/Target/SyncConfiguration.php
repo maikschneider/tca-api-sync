@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace MaikSchneider\TcaApiSync\Target;
 
 use Cobweb\ExternalImport\Step\TransformDataStep;
+use MaikSchneider\TcaApiSync\Step\ImportFilesStep;
 use MaikSchneider\TcaApiSync\Step\PrepareReferencesStep;
+use MaikSchneider\TcaApiSync\Transformation\LinkTransformation;
 use MaikSchneider\TcaApiSync\Transformation\OriginTransformation;
 
 /**
@@ -47,6 +49,15 @@ final class SyncConfiguration
 
     /** @var array<string, mixed> */
     private array $constants = [];
+
+    /** @var array<string, array{folder: string, referenceFields: list<string>}> */
+    private array $files = [];
+
+    /** @var list<string> */
+    private array $linkColumns = [];
+
+    /** @var array<string, string> */
+    private array $recordLinks = [];
 
     private function __construct(
         private readonly string $sourceId,
@@ -123,6 +134,34 @@ final class SyncConfiguration
         return $this;
     }
 
+    /**
+     * Downloads the files of a file column, served by OriginalFileProcessor, into
+     * a local folder and recreates the references with their own properties.
+     *
+     * @param string $folder combined identifier of the local folder, e.g. "1:/synchronised/"
+     * @param list<string> $referenceFields sys_file_reference columns taken from the source reference
+     */
+    public function files(string $column, string $folder, array $referenceFields = ['title', 'description', 'alternative', 'link', 'crop']): self
+    {
+        $this->files[$column] = ['folder' => $folder, 'referenceFields' => $referenceFields];
+
+        return $this;
+    }
+
+    /**
+     * Points t3:// links in these columns (rich text or link fields) at the local records.
+     *
+     * @param list<string> $columns
+     * @param array<string, string> $recordLinks link handler identifier => table, for t3://record links
+     */
+    public function links(array $columns, array $recordLinks = []): self
+    {
+        $this->linkColumns = [...$this->linkColumns, ...$columns];
+        $this->recordLinks = $recordLinks + $this->recordLinks;
+
+        return $this;
+    }
+
     public function apply(): void
     {
         if ($this->urlEnv === '' || $this->sourceRootSetting === '') {
@@ -176,6 +215,13 @@ final class SyncConfiguration
         if ($this->hasSlugField()) {
             $configuration['updateSlugs'] = true;
         }
+        if ($this->files !== []) {
+            $configuration['customSteps'][] = [
+                'class' => ImportFilesStep::class,
+                'position' => 'before:' . TransformDataStep::class,
+                'parameters' => ['sourceId' => $this->sourceId, 'folders' => array_map(static fn (array $file): string => $file['folder'], $this->files)],
+            ];
+        }
 
         return $configuration;
     }
@@ -218,8 +264,62 @@ final class SyncConfiguration
         foreach ($this->constants as $column => $value) {
             $configurations[$column] = ['value' => $value];
         }
+        foreach ($this->files as $column => $file) {
+            $configurations[$column] = $this->fileColumn($column, $file['referenceFields']);
+        }
+        foreach ($this->linkColumns as $column) {
+            $configurations[$column] ??= ['field' => $column];
+            $configurations[$column]['transformations'][10] = [
+                'userFunction' => [
+                    'class' => LinkTransformation::class,
+                    'method' => 'rewriteTypolinks',
+                    'parameters' => ['sourceId' => $this->sourceId, 'records' => $this->recordLinks],
+                ],
+            ];
+        }
 
         return $configurations;
+    }
+
+    /**
+     * @param list<string> $referenceFields
+     * @return array<string, mixed>
+     */
+    private function fileColumn(string $column, array $referenceFields): array
+    {
+        $substructure = [
+            $column => ['field' => 'url'],
+            $column . '_sha1' => ['field' => 'sha1'],
+            $column . '_name' => ['field' => 'name'],
+            $column . '_uid' => ['field' => 'uid'],
+            $column . '_sorting' => ['field' => 'sorting'],
+        ];
+        $children = [
+            'uid_local' => ['field' => $column],
+            'uid_foreign' => ['field' => '__parent.id__'],
+            'tablenames' => ['value' => $this->table],
+            'fieldname' => ['value' => $column],
+        ];
+        $languageField = $GLOBALS['TCA'][$this->table]['ctrl']['languageField'] ?? null;
+        if ($languageField !== null) {
+            $children['sys_language_uid'] = ['field' => $languageField];
+        }
+        foreach ($referenceFields as $field) {
+            $substructure[$column . '_ref_' . $field] = ['arrayPath' => 'reference/' . $field];
+            $children[$field] = ['field' => $column . '_ref_' . $field];
+        }
+
+        return [
+            'field' => $column,
+            'substructureFields' => $substructure,
+            'children' => [
+                'table' => 'sys_file_reference',
+                'columns' => $children,
+                'sorting' => ['source' => $column . '_sorting', 'target' => 'sorting_foreign'],
+                'controlColumnsForUpdate' => 'uid_local, uid_foreign, tablenames, fieldname',
+                'controlColumnsForDelete' => 'uid_foreign, tablenames, fieldname',
+            ],
+        ];
     }
 
     /**

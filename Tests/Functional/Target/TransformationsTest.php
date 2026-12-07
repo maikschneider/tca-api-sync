@@ -1,0 +1,97 @@
+<?php
+
+declare(strict_types=1);
+
+namespace MaikSchneider\TcaApiSync\Tests\Functional\Target;
+
+use MaikSchneider\TcaApiSync\Tests\Functional\AbstractTargetTestCase;
+use PHPUnit\Framework\Attributes\Test;
+use TYPO3\CMS\Core\Database\ConnectionPool;
+
+final class TransformationsTest extends AbstractTargetTestCase
+{
+    private const SCREEN = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+    private const SECOND = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z/C/HgAGgwJ/lK3Q6wAAAABJRU5ErkJggg==';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->importCSVDataSet(__DIR__ . '/../Fixtures/source_files.csv');
+        // Both references point at the public storage
+        $this->changeSource('sys_file', 1, ['sha1' => sha1((string)base64_decode(self::SCREEN))]);
+        $this->changeSource('sys_file', 2, ['storage' => 1, 'identifier' => '/manual/second.png', 'name' => 'second.png', 'sha1' => sha1((string)base64_decode(self::SECOND))]);
+        $this->sourceFiles = [
+            '/fileadmin/manual/screen.png' => (string)base64_decode(self::SCREEN),
+            '/fileadmin/manual/second.png' => (string)base64_decode(self::SECOND),
+        ];
+    }
+
+    #[Test]
+    public function filesAreDownloadedOnceAndReferencedWithTheSourceReferenceProperties(): void
+    {
+        self::assertSyncSucceeded($this->sync('pages'));
+        self::assertSyncSucceeded($this->sync('tt_content'));
+
+        $content = $this->synced('tt_content')['test:tt_content:1'];
+        $references = $this->references((int)$content['uid']);
+        self::assertCount(1, $references);
+        self::assertSame('Overridden title', $references[0]['title']);
+        self::assertNull($references[0]['alternative']);
+        self::assertSame('{"x":0.25,"y":0.5}', $references[0]['tx_synctest_focus']);
+        self::assertSame('{"default":{"cropArea":{"x":0,"y":0,"width":1,"height":0.5}}}', $references[0]['crop']);
+        $file = $this->row('sys_file', (int)$references[0]['uid_local']);
+        self::assertSame('/synchronised/screen.png', $file['identifier']);
+        self::assertSame((string)base64_decode(self::SCREEN), file_get_contents($this->instancePath . '/fileadmin/synchronised/screen.png'));
+
+        self::assertSyncSucceeded($this->sync('tt_content'));
+
+        self::assertSame($references, $this->references((int)$content['uid']), 'second run keeps the reference');
+        self::assertSame(2, $this->get(ConnectionPool::class)->getConnectionForTable('sys_file')->count('uid', 'sys_file', ['storage' => 1, 'missing' => 0]) - 2, 'no duplicate file');
+    }
+
+    #[Test]
+    public function aFileThatCannotBeDownloadedAbortsTheRun(): void
+    {
+        self::assertSyncSucceeded($this->sync('pages'));
+        unset($this->sourceFiles['/fileadmin/manual/second.png']);
+
+        self::assertSyncAborted($this->sync('tt_content'));
+        self::assertSame([], $this->synced('tt_content'));
+    }
+
+    #[Test]
+    public function linksPointAtLocalRecordsOrLoseTheirTarget(): void
+    {
+        $this->changeSource('tt_content', 2, ['bodytext' => '<p><a href="t3://page?uid=3">Section</a>, <a href="t3://page?uid=1#c1">Start</a>, <a href="t3://record?identifier=synctest&amp;uid=4">Section text</a>, <a href="t3://page?uid=11">Other</a> and <a href="t3://file?uid=1">Screen</a>.</p>']);
+
+        self::assertSyncSucceeded($this->sync('pages'));
+        self::assertSyncSucceeded($this->sync('tt_content'));
+        self::assertSyncSucceeded($this->sync('tt_content'));
+
+        $pages = $this->synced('pages');
+        $content = $this->synced('tt_content');
+        $file = (int)$this->references((int)$content['test:tt_content:1']['uid'])[0]['uid_local'];
+        self::assertSame(
+            sprintf(
+                '<p><a href="t3://page?uid=%d">Section</a>, <a href="t3://page?uid=100#c1">Start</a>, <a href="t3://record?identifier=synctest&amp;uid=%d">Section text</a>, Other and <a href="t3://file?uid=%d">Screen</a>.</p>',
+                $pages['test:pages:3']['uid'],
+                $content['test:tt_content:4']['uid'],
+                $file,
+            ),
+            $content['test:tt_content:2']['bodytext'],
+        );
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function references(int $contentUid): array
+    {
+        return $this->get(ConnectionPool::class)->getConnectionForTable('sys_file_reference')->select(
+            ['uid', 'uid_local', 'title', 'alternative', 'crop', 'tx_synctest_focus', 'sorting_foreign', 'sys_language_uid'],
+            'sys_file_reference',
+            ['uid_foreign' => $contentUid, 'tablenames' => 'tt_content', 'fieldname' => 'image', 'deleted' => 0],
+        )->fetchAllAssociative();
+    }
+}
