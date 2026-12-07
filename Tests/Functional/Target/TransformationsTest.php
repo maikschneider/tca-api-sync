@@ -110,6 +110,19 @@ final class TransformationsTest extends AbstractTargetTestCase
     }
 
     #[Test]
+    public function aLinkToARecordDeletedInTheSameRunIsRemoved(): void
+    {
+        $this->changeSource('tt_content', 2, ['bodytext' => '<p><a href="t3://record?identifier=synctest&amp;uid=4">Section text</a></p>']);
+        self::assertSyncSucceeded($this->sync('pages'));
+        self::assertSyncSucceeded($this->sync('tt_content'));
+
+        $this->changeSource('tt_content', 4, ['hidden' => 1]);
+        self::assertSyncSucceeded($this->sync('tt_content'));
+
+        self::assertSame('<p>Section text</p>', $this->synced('tt_content')['test:tt_content:2']['bodytext']);
+    }
+
+    #[Test]
     public function pageLinksPointAtPagesCreatedInTheSameRun(): void
     {
         $this->changeSource('pages', 2, ['abstract' => '<a href="t3://page?uid=3">Section</a> and <a href="t3://page?uid=11">Other</a>']);

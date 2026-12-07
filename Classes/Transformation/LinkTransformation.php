@@ -120,6 +120,11 @@ final class LinkTransformation implements ImporterAwareInterface
         if ($uid <= 0 || !OriginColumn::isDefinedFor($table)) {
             return null;
         }
+        // The imported table keeps exactly the records of this run, the others are deleted
+        $importedTable = $table === $this->importer->getExternalConfiguration()->getTable();
+        if ($importedTable && !isset($this->importer->getCurrentData()->getExtraData()[FinalizeStep::META][$uid])) {
+            return null;
+        }
         $qb = $this->connectionPool->getQueryBuilderForTable($table);
         $qb->getRestrictions()->removeAll()->add(new DeletedRestriction());
         $local = $qb->select('uid')
@@ -130,11 +135,7 @@ final class LinkTransformation implements ImporterAwareInterface
         if ($local !== false) {
             return (int)$local;
         }
-        if ($table === $this->importer->getExternalConfiguration()->getTable()
-            && isset($this->importer->getCurrentData()->getExtraData()[FinalizeStep::META][$uid])) {
-            return self::PLACEHOLDER_PREFIX . OriginColumn::key($sourceId, $table, $uid);
-        }
 
-        return null;
+        return $importedTable ? self::PLACEHOLDER_PREFIX . OriginColumn::key($sourceId, $table, $uid) : null;
     }
 }
