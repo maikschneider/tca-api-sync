@@ -7,6 +7,7 @@ namespace MaikSchneider\TcaApiSync\Transformation;
 use Cobweb\ExternalImport\ImporterAwareInterface;
 use Cobweb\ExternalImport\ImporterAwareTrait;
 use MaikSchneider\TcaApiSync\Context\SyncContext;
+use MaikSchneider\TcaApiSync\Step\FinalizeStep;
 use MaikSchneider\TcaApiSync\Step\ImportFilesStep;
 use MaikSchneider\TcaApiSync\Target\OriginColumn;
 use Symfony\Component\DependencyInjection\Attribute\Autoconfigure;
@@ -18,10 +19,11 @@ use TYPO3\CMS\Core\Database\Query\Restriction\DeletedRestriction;
  *
  * - `t3://page` to the synchronised page (the source root to the anchor),
  * - `t3://record` to the synchronised record of the table its identifier is
- *   mapped to; a record of the same table that does not exist yet keeps its
- *   origin key as uid, which FinalizeStep replaces after the store,
+ *   mapped to,
  * - `t3://file` and `data-htmlarea-file-uid` to a file imported in this run.
  *
+ * A page or record of the imported table that is created in this run keeps
+ * its origin key as uid, which FinalizeStep replaces after the store.
  * Links to anything else are removed, their text stays.
  */
 #[Autoconfigure(public: true)]
@@ -98,9 +100,6 @@ final class LinkTransformation implements ImporterAwareInterface
                     return null;
                 }
                 $local = $this->localUid($sourceId, $table, $uid);
-                if ($local === null && $table === $this->importer->getExternalConfiguration()->getTable()) {
-                    $local = self::PLACEHOLDER_PREFIX . OriginColumn::key($sourceId, $table, $uid);
-                }
                 break;
             case 'file':
                 $local = ImportFilesStep::localFile($sourceId, $uid);
@@ -116,7 +115,7 @@ final class LinkTransformation implements ImporterAwareInterface
         return 't3://' . $type . '?' . http_build_query($query) . (\is_string($fragment) ? '#' . $fragment : '');
     }
 
-    private function localUid(string $sourceId, string $table, int $uid): ?int
+    private function localUid(string $sourceId, string $table, int $uid): int|string|null
     {
         if ($uid <= 0 || !OriginColumn::isDefinedFor($table)) {
             return null;
@@ -128,7 +127,14 @@ final class LinkTransformation implements ImporterAwareInterface
             ->where($qb->expr()->eq(OriginColumn::NAME, $qb->createNamedParameter(OriginColumn::key($sourceId, $table, $uid))))
             ->executeQuery()
             ->fetchOne();
+        if ($local !== false) {
+            return (int)$local;
+        }
+        if ($table === $this->importer->getExternalConfiguration()->getTable()
+            && isset($this->importer->getCurrentData()->getExtraData()[FinalizeStep::META][$uid])) {
+            return self::PLACEHOLDER_PREFIX . OriginColumn::key($sourceId, $table, $uid);
+        }
 
-        return $local === false ? null : (int)$local;
+        return null;
     }
 }

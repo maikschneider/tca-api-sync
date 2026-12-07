@@ -12,6 +12,7 @@ SyncConfiguration::create(sourceId: 'test', table: 'pages')
     ->priority(100)
     ->itemsPerPage(2)
     ->columns(['title', 'nav_title', 'doktype'])
+    ->links(['abstract'])
     ->constant('hidden', 0)
     ->apply();
 

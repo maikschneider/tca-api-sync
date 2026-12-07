@@ -83,6 +83,20 @@ final class TransformationsTest extends AbstractTargetTestCase
         );
     }
 
+    #[Test]
+    public function pageLinksPointAtPagesCreatedInTheSameRun(): void
+    {
+        $this->changeSource('pages', 2, ['abstract' => '<a href="t3://page?uid=3">Section</a> and <a href="t3://page?uid=11">Other</a>']);
+
+        self::assertSyncSucceeded($this->sync('pages'));
+
+        $pages = $this->synced('pages');
+        self::assertSame(
+            sprintf('<a href="t3://page?uid=%d">Section</a> and Other', $pages['test:pages:3']['uid']),
+            $pages['test:pages:2']['abstract'],
+        );
+    }
+
     /**
      * @return list<array<string, mixed>>
      */
