@@ -18,8 +18,10 @@ deletions may not exceed the larger of ``deletion.minimum`` records and
 ``deletion.ratio`` percent of the synchronised records of the table. Above
 the limit the run stops without deleting anything.
 
-Inserts and updates of that run are already stored at this point. They are
-correct, only the deletions are held back.
+Inserts and updates of that run are already stored at this point, the
+deletions are held back. The finishing step does not run either: source
+sorting, parent fields, links to records of the same run and page moves wait
+for the next run that passes.
 
 ..  confval:: deletion.minimum
     :type: int
@@ -46,8 +48,9 @@ Local records below deleted pages
 =================================
 
 Deleting a page deletes everything on and below it. Before a synchronised
-page is deleted, local pages and records on it or below it move to a
-collection page directly below the anchor. The page is created when needed,
+page is deleted, local pages and records of any table on it or below it move
+to a collection page directly below the anchor. Inline children, file
+references for example, stay with their parent. The page is created when needed,
 has no origin and its title is set with:
 
 ..  confval:: orphanPageTitle

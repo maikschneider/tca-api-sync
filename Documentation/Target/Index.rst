@@ -85,6 +85,10 @@ the anchor:
     MANUAL_SYNC_URL=https://source.example.com
     MANUAL_SYNC_KEY=...
 
+TYPO3 does not read ``.env`` files. Load it with a dotenv loader such as
+``helhum/dotenv-connector``, or set the variables in the environment of the
+CLI and the scheduler.
+
 ..  _target-run:
 
 Running
@@ -102,8 +106,8 @@ in the backend module other users are refused, because DataHandler would
 silently drop their excluded fields.
 
 A run stops before storing anything when the source list is incomplete
-(fewer records than ``hydra:totalItems``, missing file references), and when
-an earlier table of the same source stopped.
+(fewer records than ``hydra:totalItems``, missing file references), and for
+records other than pages when the last pages run of the same source stopped.
 
 The JSON connectors log every call on level INFO, the API key included. The
 extension raises their log level to NOTICE.
@@ -114,6 +118,7 @@ Editing in the target
 =====================
 
 *   Synchronised records open read-only, with a note on their source.
-    DataHandler refuses to change, move or delete them.
+    DataHandler refuses to change, move or delete them directly. Deleting a
+    local page above them still deletes them, see :ref:`known-problems`.
 *   Editors can create records next to them and below synchronised pages.
 *   Copies and translations made in the target are local records.
