@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MaikSchneider\TcaApiSync\Tests\Functional\Source;
 
+use MaikSchneider\TcaApiSync\Source\SourceResource;
 use MaikSchneider\TcaApiSync\Tests\Functional\AbstractSourceTestCase;
 use PHPUnit\Framework\Attributes\Test;
 
@@ -61,6 +62,15 @@ final class SourceResourceTest extends AbstractSourceTestCase
     public function anythingButAServedRootIsABadRequest(string $path): void
     {
         self::assertSame(400, $this->list($path)->getStatusCode());
+    }
+
+    #[Test]
+    public function generalOptionsCannotEnableMoreThanTheList(): void
+    {
+        $definition = SourceResource::define('pages', 'sync-pages', ['title'], general: ['operations' => ['list', 'show'], 'enabledSetting' => 'sync.enabled']);
+
+        self::assertSame(['list'], $definition['general']['operations']);
+        self::assertSame('sync.enabled', $definition['general']['enabledSetting']);
     }
 
     #[Test]

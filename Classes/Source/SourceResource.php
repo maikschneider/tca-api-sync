@@ -49,9 +49,8 @@ final class SourceResource
                 'table' => $table,
                 'resourceName' => $resourceName,
                 'resourceType' => str_replace(' ', '', ucwords(str_replace(['-', '_'], ' ', $resourceName))),
-                'operations' => ['list'],
                 'language' => ['mode' => 'ignore'],
-            ], $general),
+            ], $general, ['operations' => ['list']]),
             'columns' => $exposedColumns,
             'virtualProperties' => [
                 '_sync' => [
