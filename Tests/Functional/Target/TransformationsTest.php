@@ -100,6 +100,24 @@ final class TransformationsTest extends AbstractTargetTestCase
     }
 
     #[Test]
+    public function aReferenceLinkPointsAtTheLocalRecord(): void
+    {
+        $this->changeSource('sys_file_reference', 1, ['link' => 't3://page?uid=3 _blank']);
+        $this->changeSource('sys_file_reference', 2, ['link' => 't3://record?identifier=synctest&uid=4']);
+
+        self::assertSyncSucceeded($this->sync('pages'));
+        self::assertSyncSucceeded($this->sync('tt_content'));
+
+        $pages = $this->synced('pages');
+        $content = $this->synced('tt_content');
+        $links = $this->get(ConnectionPool::class)->getConnectionForTable('sys_file_reference')
+            ->select(['uid_foreign', 'link'], 'sys_file_reference', ['tablenames' => 'tt_content', 'deleted' => 0])
+            ->fetchAllKeyValue();
+        self::assertSame(sprintf('t3://page?uid=%d _blank', $pages['test:pages:3']['uid']), $links[$content['test:tt_content:1']['uid']]);
+        self::assertSame(sprintf('t3://record?identifier=synctest&uid=%d', $content['test:tt_content:4']['uid']), $links[$content['test:tt_content:4']['uid']]);
+    }
+
+    #[Test]
     public function aPreviewDownloadsNoFiles(): void
     {
         self::assertSyncSucceeded($this->sync('pages'));

@@ -7,6 +7,7 @@ namespace MaikSchneider\TcaApiSync\Step;
 use Cobweb\ExternalImport\Domain\Repository\TcaRepositoryInterface;
 use Cobweb\ExternalImport\Step\AbstractStep;
 use Cobweb\ExternalImport\Utility\SlugUtility;
+use Doctrine\DBAL\ArrayParameterType;
 use MaikSchneider\TcaApiSync\Context\SyncContext;
 use MaikSchneider\TcaApiSync\Target\OriginColumn;
 use MaikSchneider\TcaApiSync\Transformation\LinkTransformation;
@@ -88,6 +89,33 @@ final class FinalizeStep extends AbstractStep
             $this->cacheManager->flushCachesInGroup('pages');
         }
         $this->clearReferenceOverrides($table, $sourceId, $local);
+        $this->resolveReferenceLinks($table, $local);
+    }
+
+    /**
+     * @param array<string, array<string, mixed>> $local
+     */
+    private function resolveReferenceLinks(string $table, array $local): void
+    {
+        $uids = array_map(static fn (array $row): int => (int)$row['uid'], $local);
+        if ($uids === []) {
+            return;
+        }
+        $qb = $this->connectionPool->getQueryBuilderForTable('sys_file_reference');
+        $qb->getRestrictions()->removeAll()->add(new DeletedRestriction());
+        $references = $qb->select('uid', 'link')
+            ->from('sys_file_reference')
+            ->where(
+                $qb->expr()->eq('tablenames', $qb->createNamedParameter($table)),
+                $qb->expr()->in('uid_foreign', $qb->createNamedParameter(array_values($uids), ArrayParameterType::INTEGER)),
+                $qb->expr()->like('link', $qb->createNamedParameter('%' . $qb->escapeLikeWildcards(LinkTransformation::PLACEHOLDER_PREFIX) . '%')),
+            )
+            ->executeQuery()
+            ->fetchAllAssociative();
+        $connection = $this->connectionPool->getConnectionForTable('sys_file_reference');
+        foreach ($references as $reference) {
+            $connection->update('sys_file_reference', ['link' => $this->resolvePlaceholders((string)$reference['link'], $local)], ['uid' => (int)$reference['uid']]);
+        }
     }
 
     /**

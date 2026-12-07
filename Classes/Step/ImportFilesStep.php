@@ -6,6 +6,7 @@ namespace MaikSchneider\TcaApiSync\Step;
 
 use Cobweb\ExternalImport\Exception\CriticalFailureException;
 use Cobweb\ExternalImport\Step\AbstractStep;
+use MaikSchneider\TcaApiSync\Transformation\LinkTransformation;
 use Symfony\Component\DependencyInjection\Attribute\Autoconfigure;
 use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Database\Connection;
@@ -52,6 +53,7 @@ final class ImportFilesStep extends AbstractStep
         private readonly StorageRepository $storageRepository,
         private readonly ConnectionPool $connectionPool,
         private readonly ResourceFactory $resourceFactory,
+        private readonly LinkTransformation $linkTransformation,
     ) {
     }
 
@@ -65,6 +67,8 @@ final class ImportFilesStep extends AbstractStep
         $folders = $this->getParameter('folders') ?? [];
         $records = $this->getData()->getRecords();
         $nullReferenceFields = [];
+        $this->linkTransformation->setImporter($this->importer);
+        $linkParameters = ['sourceId' => $sourceId, 'records' => $this->getParameter('records') ?? []];
 
         try {
             foreach ($records as $index => $record) {
@@ -76,6 +80,9 @@ final class ImportFilesStep extends AbstractStep
                     $uid = $this->import($folder, $url, (string)($record[$column . '_name'] ?? ''), (string)($record[$column . '_sha1'] ?? ''));
                     $this->updateMetadata($uid, $record, $column);
                     $records[$index][$column] = $uid;
+                    if (\is_string($record[$column . '_ref_link'] ?? null)) {
+                        $records[$index][$column . '_ref_link'] = $this->linkTransformation->rewriteTypolinks($record, $column . '_ref_link', $linkParameters);
+                    }
                     self::$importedFiles[$sourceId . ':' . (int)($record[$column . '_uid'] ?? 0)] = $uid;
                     foreach ($record as $key => $value) {
                         if ($value === null && str_starts_with((string)$key, $column . '_ref_')) {

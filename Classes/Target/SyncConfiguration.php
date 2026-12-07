@@ -245,7 +245,7 @@ final class SyncConfiguration
             $configuration['customSteps'][] = [
                 'class' => ImportFilesStep::class,
                 'position' => 'before:' . TransformDataStep::class,
-                'parameters' => ['sourceId' => $this->sourceId, 'folders' => array_map(static fn (array $file): string => $file['folder'], $this->files)],
+                'parameters' => ['sourceId' => $this->sourceId, 'folders' => array_map(static fn (array $file): string => $file['folder'], $this->files), 'records' => $this->recordLinks],
             ];
         }
 

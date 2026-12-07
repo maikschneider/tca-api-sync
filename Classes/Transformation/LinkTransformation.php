@@ -39,7 +39,7 @@ final class LinkTransformation implements ImporterAwareInterface
     }
 
     /**
-     * @param array<string, mixed> $record
+     * @param array<array-key, mixed> $record
      * @param array{sourceId: string, records?: array<string, string>} $parameters
      */
     public function rewriteTypolinks(array $record, string $index, array $parameters): string
