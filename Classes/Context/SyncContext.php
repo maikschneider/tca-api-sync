@@ -10,8 +10,9 @@ namespace MaikSchneider\TcaApiSync\Context;
  * root page is read. Set when a configuration of the tca_api_sync group starts
  * and cleared when it ends, also after an abort.
  *
- * It also remembers aborted configurations: records of a source must not be
- * synchronised when the pages they live on could not be.
+ * It also remembers whether the last pages synchronisation of a source
+ * aborted: records of a source must not be synchronised when the pages they
+ * live on could not be.
  */
 final class SyncContext
 {
@@ -21,8 +22,8 @@ final class SyncContext
 
     private static int $sourceRoot = 0;
 
-    /** @var array<string, int> source id => lowest priority of an aborted configuration */
-    private static array $aborted = [];
+    /** @var array<string, bool> source id => whether its last pages synchronisation aborted */
+    private static array $pagesAborted = [];
 
     public static function start(string $sourceId, int $anchor, int $sourceRoot): void
     {
@@ -53,22 +54,21 @@ final class SyncContext
         return self::$sourceRoot;
     }
 
-    public static function markAborted(string $sourceId, int $priority): void
+    public static function finish(string $sourceId, string $table, bool $aborted): void
     {
-        self::$aborted[$sourceId] = min(self::$aborted[$sourceId] ?? PHP_INT_MAX, $priority);
+        if ($table === 'pages') {
+            self::$pagesAborted[$sourceId] = $aborted;
+        }
     }
 
-    /**
-     * Whether a configuration of the source that runs before the given priority aborted.
-     */
-    public static function hasAborted(string $sourceId, int $priority): bool
+    public static function pagesAborted(string $sourceId): bool
     {
-        return isset(self::$aborted[$sourceId]) && self::$aborted[$sourceId] < $priority;
+        return self::$pagesAborted[$sourceId] ?? false;
     }
 
     public static function reset(): void
     {
         self::stop();
-        self::$aborted = [];
+        self::$pagesAborted = [];
     }
 }

@@ -58,8 +58,40 @@ final class PrepareReferencesTest extends AbstractTargetTestCase
         $messages = $this->sync('tt_content');
 
         self::assertSyncAborted($messages);
-        self::assertStringContainsString('An earlier configuration of source "test" aborted', implode("\n", array_merge(...array_values($messages))));
+        self::assertStringContainsString('The pages of source "test" could not be synchronised', implode("\n", array_merge(...array_values($messages))));
         self::assertSame([], $this->synced('tt_content'));
+    }
+
+    #[Test]
+    public function recordsWithTheSamePriorityAreNotSynchronisedWhenTheirPagesAborted(): void
+    {
+        $GLOBALS['TCA']['tt_content']['external']['general']['test']['priority'] = 100;
+        $this->alterSourceResponse = static function (array $data): array {
+            array_pop($data['hydra:member']);
+
+            return $data;
+        };
+        self::assertSyncAborted($this->sync('pages'));
+        $this->alterSourceResponse = null;
+
+        self::assertSyncAborted($this->sync('tt_content'));
+        self::assertSame([], $this->synced('tt_content'));
+    }
+
+    #[Test]
+    public function recordsAreSynchronisedAgainOnceTheirPagesSucceed(): void
+    {
+        $this->alterSourceResponse = static function (array $data): array {
+            array_pop($data['hydra:member']);
+
+            return $data;
+        };
+        self::assertSyncAborted($this->sync('pages'));
+        $this->alterSourceResponse = null;
+        self::assertSyncAborted($this->sync('tt_content'));
+
+        self::assertSyncSucceeded($this->sync('pages'));
+        self::assertSyncSucceeded($this->sync('tt_content'));
     }
 
     #[Test]

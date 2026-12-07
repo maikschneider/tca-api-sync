@@ -42,8 +42,8 @@ final class PrepareReferencesStep extends AbstractStep
         $sourceId = (string)$sync['sourceId'];
 
         try {
-            if (SyncContext::hasAborted($sourceId, (int)$configuration->getGeneralConfigurationProperty('priority'))) {
-                throw new CriticalFailureException(sprintf('An earlier configuration of source "%s" aborted in this run.', $sourceId), 1796664001);
+            if ($table !== 'pages' && SyncContext::pagesAborted($sourceId)) {
+                throw new CriticalFailureException(sprintf('The pages of source "%s" could not be synchronised.', $sourceId), 1796664001);
             }
             $this->assertCompleteList($this->getData()->getRawData());
             $records = $this->getData()->getRecords();

@@ -39,7 +39,7 @@ final readonly class InjectRuntimeConfiguration
         try {
             [$anchor, $sourceRoot] = $this->anchorAndSourceRoot($sync);
         } catch (CriticalFailureException $e) {
-            SyncContext::markAborted($sync['sourceId'], (int)$configuration->getGeneralConfigurationProperty('priority'));
+            SyncContext::finish($sync['sourceId'], $configuration->getTable(), true);
             throw $e;
         }
         $configuration->setStoragePid($anchor);
