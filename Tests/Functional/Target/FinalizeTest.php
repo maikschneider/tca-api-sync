@@ -33,6 +33,27 @@ final class FinalizeTest extends AbstractTargetTestCase
     }
 
     #[Test]
+    public function aPageMovesBelowAParentCreatedInTheSameRun(): void
+    {
+        $this->get(ConnectionPool::class)->getConnectionForTable('pages')->insert('pages', [
+            'uid' => 8, 'pid' => 3, 'title' => 'Topic', 'doktype' => 1, 'sorting' => 256, 'slug' => '/chapter-1/section-1-1/topic',
+        ]);
+        self::assertSyncSucceeded($this->sync('pages'));
+        $this->get(ConnectionPool::class)->getConnectionForTable('pages')->insert('pages', [
+            'uid' => 7, 'pid' => 1, 'title' => 'Chapter 3', 'doktype' => 1, 'sorting' => 1024, 'slug' => '/chapter-3',
+        ]);
+        $this->changeSource('pages', 3, ['pid' => 7]);
+
+        self::assertSyncSucceeded($this->sync('pages'));
+
+        $pages = $this->synced('pages');
+        self::assertSame((int)$pages['test:pages:7']['uid'], (int)$pages['test:pages:3']['pid']);
+        self::assertSame(100, (int)$pages['test:pages:7']['pid']);
+        self::assertSame('/chapter-3/section-11', $pages['test:pages:3']['slug']);
+        self::assertSame('/chapter-3/section-11/topic', $pages['test:pages:8']['slug']);
+    }
+
+    #[Test]
     public function inlineChildrenGetTheirLocalParentAndShowInTheBackendInSourceOrder(): void
     {
         $this->get(ConnectionPool::class)->getConnectionForTable('tt_content')->insert('tt_content', [

@@ -4,13 +4,18 @@ declare(strict_types=1);
 
 namespace MaikSchneider\TcaApiSync\Step;
 
+use Cobweb\ExternalImport\Domain\Repository\TcaRepositoryInterface;
 use Cobweb\ExternalImport\Step\AbstractStep;
+use Cobweb\ExternalImport\Utility\SlugUtility;
+use MaikSchneider\TcaApiSync\Context\SyncContext;
 use MaikSchneider\TcaApiSync\Target\OriginColumn;
 use MaikSchneider\TcaApiSync\Transformation\LinkTransformation;
 use Symfony\Component\DependencyInjection\Attribute\Autoconfigure;
 use TYPO3\CMS\Core\Cache\CacheManager;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Database\Query\Restriction\DeletedRestriction;
+use TYPO3\CMS\Core\DataHandling\DataHandler;
+use TYPO3\CMS\Core\Utility\GeneralUtility;
 
 /**
  * Runs after the store and writes what DataHandler cannot take from a datamap,
@@ -27,6 +32,7 @@ final class FinalizeStep extends AbstractStep
     public function __construct(
         private readonly ConnectionPool $connectionPool,
         private readonly CacheManager $cacheManager,
+        private readonly TcaRepositoryInterface $tcaRepository,
     ) {
     }
 
@@ -43,6 +49,9 @@ final class FinalizeStep extends AbstractStep
         $sortby = $GLOBALS['TCA'][$table]['ctrl']['sortby'] ?? null;
 
         $local = $this->localRecords($table, $sourceId);
+        if ($table === 'pages' && $this->moveToSourceParents($meta, $local, $sourceId)) {
+            $local = $this->localRecords($table, $sourceId);
+        }
         $connection = $this->connectionPool->getConnectionForTable($table);
         $changedSorting = false;
         foreach ($meta as $uid => $sync) {
@@ -74,6 +83,60 @@ final class FinalizeStep extends AbstractStep
         if ($changedSorting && $table === 'pages') {
             $this->cacheManager->flushCachesInGroup('pages');
         }
+    }
+
+    /**
+     * Moves pages whose local parent is not the copy of their source parent.
+     * A page moving below a parent created in the same run gets the temporary
+     * NEW key as pid, which external_import casts to 0 for its move command.
+     * Translations follow their original.
+     *
+     * @param array<int, array<string, mixed>> $meta
+     * @param array<string, array<string, mixed>> $local
+     */
+    private function moveToSourceParents(array $meta, array $local, string $sourceId): bool
+    {
+        $commands = [];
+        foreach ($meta as $uid => $sync) {
+            $row = $local[OriginColumn::key($sourceId, 'pages', $uid)] ?? null;
+            if ($row === null || (int)($sync['lang'] ?? 0) > 0) {
+                continue;
+            }
+            $parent = (int)($sync['pid'] ?? 0);
+            $expected = $parent === SyncContext::sourceRoot()
+                ? SyncContext::anchor()
+                : (int)($local[OriginColumn::key($sourceId, 'pages', $parent)]['uid'] ?? SyncContext::anchor());
+            if ($expected !== (int)$row['pid']) {
+                $commands['pages'][(int)$row['uid']] = ['move' => $expected];
+            }
+        }
+        if ($commands === []) {
+            return false;
+        }
+
+        $dataHandler = GeneralUtility::makeInstance(DataHandler::class);
+        $dataHandler->start([], $commands);
+        $dataHandler->process_cmdmap();
+        foreach ($dataHandler->errorLog as $error) {
+            $this->importer->addMessage($error);
+        }
+
+        // The store built the slugs before the move; rebuild them top-down, below the new parents
+        if ($this->importer->getExternalConfiguration()->getGeneralConfigurationProperty('updateSlugs')) {
+            $slugs = GeneralUtility::makeInstance(SlugUtility::class, $this->importer, $this->tcaRepository);
+            $level = array_keys($commands['pages']);
+            while ($level !== []) {
+                // The parent slugs come from the cached rootlines of before the move
+                $runtime = $this->cacheManager->getCache('runtime');
+                $runtime->remove('backendUtilityBeGetRootLine');
+                $runtime->remove('backendUtilityPageForRootLine');
+                $slugs->updateAll('pages', $level);
+                $children = array_filter($local, static fn (array $row): bool => \in_array((int)$row['pid'], $level, true));
+                $level = array_values(array_map(static fn (array $row): int => (int)$row['uid'], $children));
+            }
+        }
+
+        return true;
     }
 
     /**
