@@ -80,9 +80,6 @@ final class ImportFilesStep extends AbstractStep
                     $uid = $this->import($folder, $url, (string)($record[$column . '_name'] ?? ''), (string)($record[$column . '_sha1'] ?? ''));
                     $this->updateMetadata($uid, $record, $column);
                     $records[$index][$column] = $uid;
-                    if (\is_string($record[$column . '_ref_link'] ?? null)) {
-                        $records[$index][$column . '_ref_link'] = $this->linkTransformation->rewriteTypolinks($record, $column . '_ref_link', $linkParameters);
-                    }
                     self::$importedFiles[$sourceId . ':' . (int)($record[$column . '_uid'] ?? 0)] = $uid;
                     foreach ($record as $key => $value) {
                         if ($value === null && str_starts_with((string)$key, $column . '_ref_')) {
@@ -96,6 +93,15 @@ final class ImportFilesStep extends AbstractStep
             $this->abortFlag = true;
 
             return;
+        }
+
+        // Links may point at any file of this run, so all of them are imported first
+        foreach ($records as $index => $record) {
+            foreach (array_keys($folders) as $column) {
+                if (\is_int($record[$column] ?? null) && \is_string($record[$column . '_ref_link'] ?? null)) {
+                    $records[$index][$column . '_ref_link'] = $this->linkTransformation->rewriteTypolinks($record, $column . '_ref_link', $linkParameters);
+                }
+            }
         }
 
         $this->getData()->setRecords($records);

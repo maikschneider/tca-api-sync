@@ -118,6 +118,27 @@ final class TransformationsTest extends AbstractTargetTestCase
     }
 
     #[Test]
+    public function aReferenceLinkToAFileOfTheSameRunPointsAtTheLocalFile(): void
+    {
+        $this->changeSource('sys_file_reference', 1, ['link' => 't3://file?uid=2']);
+        $this->changeSource('sys_file_reference', 2, ['link' => 't3://file?uid=1']);
+
+        self::assertSyncSucceeded($this->sync('pages'));
+        self::assertSyncSucceeded($this->sync('tt_content'));
+
+        $content = $this->synced('tt_content');
+        $references = [
+            $this->references((int)$content['test:tt_content:1']['uid'])[0],
+            $this->references((int)$content['test:tt_content:4']['uid'])[0],
+        ];
+        $links = $this->get(ConnectionPool::class)->getConnectionForTable('sys_file_reference')
+            ->select(['uid', 'link'], 'sys_file_reference', ['tablenames' => 'tt_content', 'deleted' => 0])
+            ->fetchAllKeyValue();
+        self::assertSame('t3://file?uid=' . $references[1]['uid_local'], $links[$references[0]['uid']]);
+        self::assertSame('t3://file?uid=' . $references[0]['uid_local'], $links[$references[1]['uid']]);
+    }
+
+    #[Test]
     public function aPreviewDownloadsNoFiles(): void
     {
         self::assertSyncSucceeded($this->sync('pages'));
