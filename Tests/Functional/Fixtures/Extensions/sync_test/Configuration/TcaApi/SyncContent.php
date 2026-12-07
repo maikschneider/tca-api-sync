@@ -12,7 +12,7 @@ return SourceResource::define(
     resourceName: 'sync-content',
     columns: ['CType', 'colPos', 'header', 'bodytext', 'image' => ['processor' => OriginalFileProcessor::class]],
     filters: [
-        'root' => [InPageTreeFilter::class, ['mode' => 'records', 'rootDoktype' => 1, 'default' => 0]],
+        'root' => [InPageTreeFilter::class, ['mode' => 'records', 'rootDoktype' => 1]],
     ],
     metaCallback: ContentMetaCallback::class,
 );

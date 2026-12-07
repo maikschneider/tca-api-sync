@@ -52,7 +52,8 @@ can only be read with an API key.
     Limits the list to the tree below the root page the target passes as
     ``filters[root]``. Mode ``pages`` returns the pages below the root,
     ``records`` the records on the root and below it. The root must be a site
-    root; ``rootDoktype`` additionally restricts its doktype. Hidden pages
+    root; ``rootDoktype`` additionally restricts its doktype. A request
+    without a root is a bad request. Hidden pages
     belong to the tree, the resource decides which records are visible.
 
 ``OriginalFileProcessor``

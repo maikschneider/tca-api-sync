@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MaikSchneider\TcaApiSync\Source;
 
 use MaikSchneider\TcaApi\Enum\AccessRole;
+use MaikSchneider\TcaApiSync\Filter\InPageTreeFilter;
 
 /**
  * Builds a TCA API resource definition a target can synchronise from: list
@@ -34,6 +35,12 @@ final class SourceResource
                 $exposedColumns[$value] = ['groups' => ['list']];
             } else {
                 $exposedColumns[(string)$key] = ['groups' => ['list']] + $value;
+            }
+        }
+        foreach ($filters as $name => $filter) {
+            // TCA API skips a filter the request does not send, unless it has a default
+            if (\is_array($filter) && \is_string($filter[0] ?? null) && is_a($filter[0], InPageTreeFilter::class, true)) {
+                $filters[$name][1]['default'] ??= 0;
             }
         }
 
