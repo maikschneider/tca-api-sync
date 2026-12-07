@@ -50,7 +50,8 @@ priority.
 
 ``files()``
     A file field and the local folder (combined identifier) for the
-    downloaded originals.
+    downloaded originals. The files take the title, description and
+    alternative text of the source file.
 
 ``links()``
     Columns whose ``t3://`` links are rewritten. Map link handler

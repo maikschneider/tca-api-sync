@@ -319,6 +319,9 @@ final class SyncConfiguration
             $column . '_uid' => ['field' => 'uid'],
             $column . '_sorting' => ['field' => 'sorting'],
         ];
+        foreach (ImportFilesStep::METADATA_FIELDS as $field) {
+            $substructure[$column . '_meta_' . $field] = ['arrayPath' => 'metadata/' . $field];
+        }
         $children = [
             'uid_local' => ['field' => $column],
             'uid_foreign' => ['field' => '__parent.id__'],

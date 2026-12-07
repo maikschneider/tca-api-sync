@@ -51,6 +51,19 @@ final class TransformationsTest extends AbstractTargetTestCase
     }
 
     #[Test]
+    public function importedFilesTakeTheMetadataOfTheSourceFile(): void
+    {
+        self::assertSyncSucceeded($this->sync('pages'));
+        self::assertSyncSucceeded($this->sync('tt_content'));
+
+        $file = (int)$this->references((int)$this->synced('tt_content')['test:tt_content:1']['uid'])[0]['uid_local'];
+        $metadata = $this->get(ConnectionPool::class)->getConnectionForTable('sys_file_metadata')
+            ->select(['title', 'description', 'alternative'], 'sys_file_metadata', ['file' => $file, 'sys_language_uid' => 0])
+            ->fetchAssociative();
+        self::assertSame(['title' => 'Screen', 'description' => 'A screenshot', 'alternative' => 'Screenshot of the editor'], $metadata);
+    }
+
+    #[Test]
     public function aFileThatCannotBeDownloadedAbortsTheRun(): void
     {
         self::assertSyncSucceeded($this->sync('pages'));

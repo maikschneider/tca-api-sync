@@ -13,6 +13,7 @@ use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Http\RequestFactory;
 use TYPO3\CMS\Core\Resource\Enum\DuplicationBehavior;
 use TYPO3\CMS\Core\Resource\Folder;
+use TYPO3\CMS\Core\Resource\ResourceFactory;
 use TYPO3\CMS\Core\Resource\StorageRepository;
 use TYPO3\CMS\Core\Type\ContextualFeedbackSeverity;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
@@ -21,6 +22,8 @@ use TYPO3\CMS\Core\Utility\GeneralUtility;
  * Runs before the transformation: downloads the original file of every
  * synchronised file reference into a local folder and replaces the URL with
  * the local sys_file uid. A file with the same SHA1 in that folder is reused.
+ * The file takes the title, description and alternative text of the source
+ * file, which references inherit.
  *
  * Every failure aborts the run, because a missing file would remove the
  * reference. This is a step and not a transformation: external_import
@@ -30,6 +33,11 @@ use TYPO3\CMS\Core\Utility\GeneralUtility;
 #[Autoconfigure(public: true, shared: false)]
 final class ImportFilesStep extends AbstractStep
 {
+    /**
+     * File references inherit these from the file wherever their own value is null.
+     */
+    public const METADATA_FIELDS = ['title', 'description', 'alternative'];
+
     /** @var array<string, int> "<source id>:<source file uid>" => local file uid, for links to files */
     private static array $importedFiles = [];
 
@@ -37,6 +45,7 @@ final class ImportFilesStep extends AbstractStep
         private readonly RequestFactory $requestFactory,
         private readonly StorageRepository $storageRepository,
         private readonly ConnectionPool $connectionPool,
+        private readonly ResourceFactory $resourceFactory,
     ) {
     }
 
@@ -55,6 +64,7 @@ final class ImportFilesStep extends AbstractStep
                         continue;
                     }
                     $uid = $this->import($folder, $url, (string)($record[$column . '_name'] ?? ''), (string)($record[$column . '_sha1'] ?? ''));
+                    $this->updateMetadata($uid, $record, $column);
                     $records[$index][$column] = $uid;
                     self::$importedFiles[$sourceId . ':' . (int)($record[$column . '_uid'] ?? 0)] = $uid;
                 }
@@ -75,6 +85,29 @@ final class ImportFilesStep extends AbstractStep
     public static function localFile(string $sourceId, int $sourceFileUid): ?int
     {
         return self::$importedFiles[$sourceId . ':' . $sourceFileUid] ?? null;
+    }
+
+    /**
+     * @param array<array-key, mixed> $record
+     */
+    private function updateMetadata(int $fileUid, array $record, string $column): void
+    {
+        $values = [];
+        foreach (self::METADATA_FIELDS as $field) {
+            $value = $record[$column . '_meta_' . $field] ?? null;
+            if (\is_string($value)) {
+                $values[$field] = $value;
+            }
+        }
+        $metadata = $this->resourceFactory->getFileObject($fileUid)->getMetaData();
+        if (array_diff_assoc($values, array_map(strval(...), array_intersect_key($metadata->get(), $values))) === []) {
+            return;
+        }
+        try {
+            $metadata->add($values)->save();
+        } catch (\Throwable $e) {
+            throw new CriticalFailureException(sprintf('The metadata of file %d could not be saved: %s', $fileUid, $e->getMessage()), 1796665004, $e);
+        }
     }
 
     private function import(string $folderIdentifier, string $url, string $name, string $sha1): int
