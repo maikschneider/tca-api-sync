@@ -126,16 +126,31 @@ final class FinalizeStep extends AbstractStep
 
         // The store built the slugs before the move; rebuild them top-down, below the new parents
         if ($this->importer->getExternalConfiguration()->getGeneralConfigurationProperty('updateSlugs')) {
+            $parents = array_map(static fn (array $row): int => (int)$row['pid'], array_column($this->localRecords('pages', $sourceId), null, 'uid'));
+            $affected = array_keys($commands['pages']);
+            for ($i = 0; $i < \count($affected); $i++) {
+                foreach (array_keys($parents, $affected[$i], true) as $child) {
+                    if (!\in_array($child, $affected, true)) {
+                        $affected[] = $child;
+                    }
+                }
+            }
+            $levels = [];
+            foreach ($affected as $uid) {
+                $depth = 0;
+                for ($parent = $parents[$uid] ?? 0; isset($parents[$parent]); $parent = $parents[$parent]) {
+                    $depth++;
+                }
+                $levels[$depth][] = $uid;
+            }
+            ksort($levels);
             $slugs = GeneralUtility::makeInstance(SlugUtility::class, $this->importer, $this->tcaRepository);
-            $level = array_keys($commands['pages']);
-            while ($level !== []) {
+            $runtime = $this->cacheManager->getCache('runtime');
+            foreach ($levels as $level) {
                 // The parent slugs come from the cached rootlines of before the move
-                $runtime = $this->cacheManager->getCache('runtime');
                 $runtime->remove('backendUtilityBeGetRootLine');
                 $runtime->remove('backendUtilityPageForRootLine');
                 $slugs->updateAll('pages', $level);
-                $children = array_filter($local, static fn (array $row): bool => \in_array((int)$row['pid'], $level, true));
-                $level = array_values(array_map(static fn (array $row): int => (int)$row['uid'], $children));
             }
         }
 

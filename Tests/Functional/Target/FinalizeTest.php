@@ -33,6 +33,24 @@ final class FinalizeTest extends AbstractTargetTestCase
     }
 
     #[Test]
+    public function slugsFollowMovesBelowPagesCreatedInTheSameRunAtEveryLevel(): void
+    {
+        self::assertSyncSucceeded($this->sync('pages'));
+        $connection = $this->get(ConnectionPool::class)->getConnectionForTable('pages');
+        $connection->insert('pages', ['uid' => 7, 'pid' => 1, 'title' => 'Chapter 3', 'doktype' => 1, 'sorting' => 1024, 'slug' => '/chapter-3']);
+        $connection->insert('pages', ['uid' => 9, 'pid' => 3, 'title' => 'New section', 'doktype' => 1, 'sorting' => 256, 'slug' => '/chapter-1/section-1-1/new-section']);
+        $this->changeSource('pages', 3, ['pid' => 7]);
+        $this->changeSource('pages', 4, ['pid' => 9]);
+
+        self::assertSyncSucceeded($this->sync('pages'));
+
+        $pages = $this->synced('pages');
+        self::assertSame('/chapter-3/section-11', $pages['test:pages:3']['slug']);
+        self::assertSame('/chapter-3/section-11/new-section', $pages['test:pages:9']['slug']);
+        self::assertSame('/chapter-3/section-11/new-section/chapter-2', $pages['test:pages:4']['slug']);
+    }
+
+    #[Test]
     public function aPageMovesBelowAParentCreatedInTheSameRun(): void
     {
         $this->get(ConnectionPool::class)->getConnectionForTable('pages')->insert('pages', [
