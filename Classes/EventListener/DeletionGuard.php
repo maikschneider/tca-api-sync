@@ -90,9 +90,12 @@ final readonly class DeletionGuard
     private function rescueLocalRecords(Importer $importer, array $pages): void
     {
         $commands = [];
+        $translations = [];
+        $deletedPages = [];
         $tables = $this->tablesOnPages();
         $parents = $pages;
         while ($parents !== []) {
+            $deletedPages = [...$deletedPages, ...$parents];
             $next = [];
             foreach ($this->rowsOnPages('pages', $parents) as $page) {
                 if ($this->isTranslation('pages', $page)) {
@@ -107,13 +110,32 @@ final readonly class DeletionGuard
             }
             foreach ($tables as $table => $parentFields) {
                 foreach ($this->rowsOnPages($table, $parents) as $record) {
-                    if (($record[OriginColumn::NAME] ?? '') !== '' || $this->isTranslation($table, $record) || array_filter(array_intersect_key($record, $parentFields)) !== []) {
+                    if (($record[OriginColumn::NAME] ?? '') !== '' || array_filter(array_intersect_key($record, $parentFields)) !== []) {
+                        continue;
+                    }
+                    if ($this->isTranslation($table, $record)) {
+                        $translations[$table][] = $record;
                         continue;
                     }
                     $commands[$table][(int)$record['uid']] = true;
                 }
             }
             $parents = $next;
+        }
+        foreach ($translations as $table => $records) {
+            $pointerField = $GLOBALS['TCA'][$table]['ctrl']['transOrigPointerField'];
+            foreach ($records as $record) {
+                $original = (int)$record[$pointerField];
+                $qb = $this->queryBuilder($table);
+                $originalPid = $qb->select('pid')->from($table)
+                    ->where($qb->expr()->eq('uid', $qb->createNamedParameter($original, Connection::PARAM_INT)))
+                    ->executeQuery()->fetchOne();
+                // Originals on deleted pages are either rescued or deleted with their translations
+                if (isset($commands[$table][$original]) || ($originalPid !== false && \in_array((int)$originalPid, $deletedPages, true))) {
+                    continue;
+                }
+                $commands[$table][(int)$record['uid']] = true;
+            }
         }
         if ($commands === []) {
             return;

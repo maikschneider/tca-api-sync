@@ -108,6 +108,27 @@ final class DeletionGuardTest extends AbstractTargetTestCase
     }
 
     #[Test]
+    public function aLocalTranslationOnADeletedPageIsRescuedWhenItsOriginalSurvives(): void
+    {
+        self::assertSyncSucceeded($this->sync('pages'));
+        $chapter = (int)$this->synced('pages')['test:pages:2']['uid'];
+        $dataHandler = $this->dataHandler([], ['tt_content' => [201 => ['localize' => 1]]]);
+        self::assertSame([], $dataHandler->errorLog);
+        $translation = (int)$dataHandler->copyMappingArray_merged['tt_content'][201];
+        $dataHandler = $this->dataHandler([], ['tt_content' => [$translation => ['move' => $chapter]]]);
+        self::assertSame([], $dataHandler->errorLog);
+        self::assertSame($chapter, (int)$this->row('tt_content', $translation)['pid']);
+
+        $this->changeSource('pages', 2, ['hidden' => 1]);
+        self::assertSyncSucceeded($this->sync('pages'));
+
+        self::assertSame(0, (int)$this->row('tt_content', $translation)['deleted']);
+        $collection = (int)$this->row('tt_content', $translation)['pid'];
+        self::assertSame('Orphaned local content', $this->row('pages', $collection)['title']);
+        self::assertSame(102, (int)$this->row('tt_content', 201)['pid']);
+    }
+
+    #[Test]
     public function localTranslationsOfDeletedRecordsAreDeletedWithTheirOriginal(): void
     {
         $GLOBALS['TYPO3_CONF_VARS']['EXTENSIONS']['tca_api_sync']['deletion']['allowMass'] = 1;
