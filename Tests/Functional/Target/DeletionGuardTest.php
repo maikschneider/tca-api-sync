@@ -58,6 +58,10 @@ final class DeletionGuardTest extends AbstractTargetTestCase
         self::assertSame([], $dataHandler->errorLog);
         $localPage = (int)$dataHandler->substNEWwithIDs['NEW1'];
         $localContent = (int)$dataHandler->substNEWwithIDs['NEW2'];
+        $dataHandler = $this->dataHandler([], ['pages' => [$localPage => ['localize' => 1]], 'tt_content' => [$localContent => ['localize' => 1]]]);
+        self::assertSame([], $dataHandler->errorLog);
+        $localPageTranslation = (int)$dataHandler->copyMappingArray_merged['pages'][$localPage];
+        $localContentTranslation = (int)$dataHandler->copyMappingArray_merged['tt_content'][$localContent];
 
         $this->changeSource('pages', 2, ['hidden' => 1]);
         $messages = $this->sync('pages');
@@ -71,6 +75,10 @@ final class DeletionGuardTest extends AbstractTargetTestCase
         self::assertSame(0, (int)$this->row('pages', $localPage)['deleted']);
         self::assertSame($collection, (int)$this->row('tt_content', $localContent)['pid']);
         self::assertSame(0, (int)$this->row('tt_content', $localContent)['deleted']);
+        self::assertSame($collection, (int)$this->row('pages', $localPageTranslation)['pid'], 'translations go with their original');
+        self::assertSame(0, (int)$this->row('pages', $localPageTranslation)['deleted']);
+        self::assertSame($collection, (int)$this->row('tt_content', $localContentTranslation)['pid']);
+        self::assertSame(0, (int)$this->row('tt_content', $localContentTranslation)['deleted']);
         self::assertSame('Local text', $this->row('tt_content', 201)['header'], 'the local record elsewhere stays untouched');
     }
 
@@ -97,5 +105,29 @@ final class DeletionGuardTest extends AbstractTargetTestCase
         self::assertSame('Orphaned local content', $this->row('pages', $collection)['title']);
         self::assertSame(0, (int)$this->row('sys_category', $category)['deleted']);
         self::assertNotSame($collection, (int)$this->row('sys_file_reference', $reference)['pid'], 'a child record goes with its parent');
+    }
+
+    #[Test]
+    public function localTranslationsOfDeletedRecordsAreDeletedWithTheirOriginal(): void
+    {
+        $GLOBALS['TYPO3_CONF_VARS']['EXTENSIONS']['tca_api_sync']['deletion']['allowMass'] = 1;
+        self::assertSyncSucceeded($this->sync('pages'));
+        self::assertSyncSucceeded($this->sync('tt_content'));
+        $section = (int)$this->synced('pages')['test:pages:3']['uid'];
+        $content = (int)$this->synced('tt_content')['test:tt_content:4']['uid'];
+        $dataHandler = $this->dataHandler([], ['pages' => [$section => ['localize' => 1]], 'tt_content' => [$content => ['localize' => 1]]]);
+        self::assertSame([], $dataHandler->errorLog);
+        $pageTranslation = (int)$dataHandler->copyMappingArray_merged['pages'][$section];
+        $contentTranslation = (int)$dataHandler->copyMappingArray_merged['tt_content'][$content];
+
+        $this->changeSource('pages', 2, ['deleted' => 1]);
+        $messages = $this->sync('pages');
+
+        self::assertSyncSucceeded($messages);
+        self::assertStringNotContainsString('Moved local', implode("\n", array_merge(...array_values($messages))));
+        self::assertSame(1, (int)$this->row('pages', $pageTranslation)['deleted']);
+        self::assertSame(1, (int)$this->row('tt_content', $contentTranslation)['deleted']);
+        $qb = $this->get(ConnectionPool::class)->getQueryBuilderForTable('pages');
+        self::assertSame(0, (int)$qb->count('uid')->from('pages')->where($qb->expr()->eq('title', $qb->createNamedParameter('Orphaned local content')))->executeQuery()->fetchOne(), 'no collection page without local records');
     }
 }

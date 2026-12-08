@@ -95,6 +95,9 @@ final readonly class DeletionGuard
         while ($parents !== []) {
             $next = [];
             foreach ($this->rowsOnPages('pages', $parents) as $page) {
+                if ($this->isTranslation('pages', $page)) {
+                    continue;
+                }
                 if ($page[OriginColumn::NAME] === '') {
                     // Moving the page takes everything below it along
                     $commands['pages'][(int)$page['uid']] = true;
@@ -104,7 +107,7 @@ final readonly class DeletionGuard
             }
             foreach ($tables as $table => $parentFields) {
                 foreach ($this->rowsOnPages($table, $parents) as $record) {
-                    if (($record[OriginColumn::NAME] ?? '') !== '' || array_filter(array_intersect_key($record, $parentFields)) !== []) {
+                    if (($record[OriginColumn::NAME] ?? '') !== '' || $this->isTranslation($table, $record) || array_filter(array_intersect_key($record, $parentFields)) !== []) {
                         continue;
                     }
                     $commands[$table][(int)$record['uid']] = true;
@@ -163,6 +166,19 @@ final readonly class DeletionGuard
         }
 
         return $tables;
+    }
+
+    /**
+     * Translations go with their original: DataHandler moves them along with
+     * a local original and deletes them with a synchronised one.
+     *
+     * @param array<string, mixed> $row
+     */
+    private function isTranslation(string $table, array $row): bool
+    {
+        $pointerField = $GLOBALS['TCA'][$table]['ctrl']['transOrigPointerField'] ?? null;
+
+        return $pointerField !== null && (int)($row[$pointerField] ?? 0) > 0;
     }
 
     /**

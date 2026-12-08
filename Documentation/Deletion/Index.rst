@@ -51,8 +51,10 @@ Deleting a page deletes everything on and below it. Before a synchronised
 page is deleted, local pages and records of any table on it or below it move
 to a collection page directly below the anchor. Inline children of other
 tables, file references for example, stay with their parent; local inline
-children of a synchronised table move like other local records. The page is created when needed,
-has no origin and its title is set with:
+children of a synchronised table move like other local records. Local
+translations of synchronised records are deleted with their original, as
+TYPO3 does on every delete. The page is created when needed, has no origin
+and its title is set with:
 
 ..  confval:: orphanPageTitle
     :type: string
