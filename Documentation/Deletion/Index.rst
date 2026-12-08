@@ -53,7 +53,9 @@ to a collection page directly below the anchor. Inline children of other
 tables, file references for example, stay with their parent; local inline
 children of a synchronised table move like other local records. Local
 translations of synchronised records are deleted with their original, as
-TYPO3 does on every delete. The page is created when needed, has no origin
+TYPO3 does on every delete. A deleted page translation deletes the records in
+its language on the default language page; local records among them move to
+the collection page as well. The page is created when needed, has no origin
 and its title is set with:
 
 ..  confval:: orphanPageTitle

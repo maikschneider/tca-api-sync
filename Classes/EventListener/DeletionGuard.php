@@ -30,7 +30,8 @@ use TYPO3\CMS\Core\Utility\GeneralUtility;
  *   deletion.allowMass is set.
  * - Deleting a page would delete everything below it. Local pages and local
  *   records of any table on the deleted pages are moved to a collection page
- *   below the target root first.
+ *   below the target root first. For a deleted page translation, these are
+ *   the records in its language on the default language page.
  */
 #[AsEventListener('tca-api-sync/deletion-guard')]
 final readonly class DeletionGuard
@@ -94,6 +95,7 @@ final readonly class DeletionGuard
         $deletedPages = [];
         $tables = $this->tablesOnPages();
         $parents = $pages;
+        $translatedPages = $this->translatedPages($pages);
         while ($parents !== []) {
             $deletedPages = [...$deletedPages, ...$parents];
             $next = [];
@@ -109,7 +111,7 @@ final readonly class DeletionGuard
                 }
             }
             foreach ($tables as $table => $parentFields) {
-                foreach ($this->rowsOnPages($table, $parents) as $record) {
+                foreach ([...$this->rowsOnPages($table, $parents), ...$this->rowsInLanguages($table, $translatedPages)] as $record) {
                     if (($record[OriginColumn::NAME] ?? '') !== '' || array_filter(array_intersect_key($record, $parentFields)) !== []) {
                         continue;
                     }
@@ -121,6 +123,7 @@ final readonly class DeletionGuard
                 }
             }
             $parents = $next;
+            $translatedPages = [];
         }
         foreach ($translations as $table => $records) {
             $pointerField = $GLOBALS['TCA'][$table]['ctrl']['transOrigPointerField'];
@@ -204,16 +207,62 @@ final readonly class DeletionGuard
     }
 
     /**
+     * Deleting a page translation deletes the records in its language on the
+     * default language page, see DataHandler::deleteSpecificPage().
+     *
+     * @param list<int> $pages
+     * @return array<int, list<int>> default language page => languages
+     */
+    private function translatedPages(array $pages): array
+    {
+        $ctrl = $GLOBALS['TCA']['pages']['ctrl'];
+        $translatedPages = [];
+        foreach ($this->rowsOnPages('pages', $pages, 'uid') as $page) {
+            if ($this->isTranslation('pages', $page)) {
+                $translatedPages[(int)$page[$ctrl['transOrigPointerField']]][] = (int)$page[$ctrl['languageField']];
+            }
+        }
+
+        return $translatedPages;
+    }
+
+    /**
+     * @param array<int, list<int>> $translatedPages
+     * @return list<array<string, mixed>>
+     */
+    private function rowsInLanguages(string $table, array $translatedPages): array
+    {
+        $languageField = $GLOBALS['TCA'][$table]['ctrl']['languageField'] ?? null;
+        if ($translatedPages === [] || $languageField === null) {
+            return [];
+        }
+        $qb = $this->queryBuilder($table);
+        $scopes = [];
+        foreach ($translatedPages as $page => $languages) {
+            $scopes[] = $qb->expr()->and(
+                $qb->expr()->eq('pid', $qb->createNamedParameter($page, Connection::PARAM_INT)),
+                $qb->expr()->in($languageField, $qb->createNamedParameter($languages, ArrayParameterType::INTEGER)),
+            );
+        }
+
+        return $qb->select('*')
+            ->from($table)
+            ->where($qb->expr()->or(...$scopes))
+            ->executeQuery()
+            ->fetchAllAssociative();
+    }
+
+    /**
      * @param list<int> $pages
      * @return list<array<string, mixed>>
      */
-    private function rowsOnPages(string $table, array $pages): array
+    private function rowsOnPages(string $table, array $pages, string $field = 'pid'): array
     {
         $qb = $this->queryBuilder($table);
 
         return $qb->select('*')
             ->from($table)
-            ->where($qb->expr()->in('pid', $qb->createNamedParameter($pages, ArrayParameterType::INTEGER)))
+            ->where($qb->expr()->in($field, $qb->createNamedParameter($pages, ArrayParameterType::INTEGER)))
             ->executeQuery()
             ->fetchAllAssociative();
     }

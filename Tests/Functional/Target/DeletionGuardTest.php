@@ -129,6 +129,32 @@ final class DeletionGuardTest extends AbstractTargetTestCase
     }
 
     #[Test]
+    public function localContentInTheLanguageOfADeletedPageTranslationMovesToTheCollectionPage(): void
+    {
+        self::assertSyncSucceeded($this->sync('pages'));
+        $chapter = (int)$this->synced('pages')['test:pages:2']['uid'];
+        $dataHandler = $this->dataHandler([
+            'tt_content' => [
+                'NEW1' => ['pid' => $chapter, 'CType' => 'text', 'header' => 'Lokaler Hinweis', 'sys_language_uid' => 1],
+                'NEW2' => ['pid' => $chapter, 'CType' => 'text', 'header' => 'Local note'],
+            ],
+        ]);
+        self::assertSame([], $dataHandler->errorLog);
+        $localTranslated = (int)$dataHandler->substNEWwithIDs['NEW1'];
+        $localDefault = (int)$dataHandler->substNEWwithIDs['NEW2'];
+
+        $this->changeSource('pages', 5, ['hidden' => 1]);
+        self::assertSyncSucceeded($this->sync('pages'));
+
+        self::assertArrayNotHasKey('test:pages:5', $this->synced('pages'));
+        self::assertSame(0, (int)$this->row('tt_content', $localTranslated)['deleted']);
+        $collection = (int)$this->row('tt_content', $localTranslated)['pid'];
+        self::assertSame('Orphaned local content', $this->row('pages', $collection)['title']);
+        self::assertSame($chapter, (int)$this->row('tt_content', $localDefault)['pid'], 'other languages stay on the page');
+        self::assertSame(0, (int)$this->row('tt_content', $localDefault)['deleted']);
+    }
+
+    #[Test]
     public function localTranslationsOfDeletedRecordsAreDeletedWithTheirOriginal(): void
     {
         $GLOBALS['TYPO3_CONF_VARS']['EXTENSIONS']['tca_api_sync']['deletion']['allowMass'] = 1;
