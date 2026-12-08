@@ -51,7 +51,9 @@ priority.
 ``files()``
     A file field and the local folder (combined identifier) for the
     downloaded originals. The files take the title, description and
-    alternative text of the source file.
+    alternative text of the source file. A file with the same SHA1 in that
+    folder is reused, so byte-identical source files become one local file
+    with the metadata of the last one synchronised.
 
 ``links()``
     Columns whose ``t3://`` links are rewritten. Map link handler
