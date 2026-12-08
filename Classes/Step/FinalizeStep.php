@@ -60,7 +60,7 @@ final class FinalizeStep extends AbstractStep
             $local = $this->localRecords($table, $sourceId);
         }
         $connection = $this->connectionPool->getConnectionForTable($table);
-        $changedSorting = false;
+        $changedSorting = [];
         foreach ($meta as $uid => $sync) {
             $row = $local[OriginColumn::key($sourceId, $table, $uid)] ?? null;
             if ($row === null) {
@@ -84,14 +84,20 @@ final class FinalizeStep extends AbstractStep
                 continue;
             }
             $connection->update($table, $values, ['uid' => (int)$row['uid']]);
-            $changedSorting = $changedSorting || ($sortby !== null && isset($values[$sortby]));
+            if ($sortby !== null && isset($values[$sortby])) {
+                $changedSorting['pageId_' . (int)$row['pid']] = true;
+            }
             if (array_intersect_key($values, array_flip($linkColumns)) !== []) {
                 $this->referenceIndex->updateRefIndexTable($table, (int)$row['uid']);
             }
         }
 
-        if ($changedSorting && $table === 'pages') {
-            $this->cacheManager->flushCachesInGroup('pages');
+        if ($changedSorting !== []) {
+            if ($table === 'pages') {
+                $this->cacheManager->flushCachesInGroup('pages');
+            } else {
+                $this->cacheManager->flushCachesInGroupByTags('pages', array_keys($changedSorting));
+            }
         }
         $this->clearReferenceOverrides($table, $sourceId, $local);
         $this->resolveReferenceLinks($table, $local);

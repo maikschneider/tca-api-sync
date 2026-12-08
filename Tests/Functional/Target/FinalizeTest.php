@@ -8,12 +8,18 @@ use MaikSchneider\TcaApiSync\Tests\Functional\AbstractTargetTestCase;
 use PHPUnit\Framework\Attributes\Test;
 use TYPO3\CMS\Backend\Form\FormDataCompiler;
 use TYPO3\CMS\Backend\Form\FormDataGroup\TcaDatabaseRecord;
+use TYPO3\CMS\Core\Cache\Backend\Typo3DatabaseBackend;
+use TYPO3\CMS\Core\Cache\CacheManager;
 use TYPO3\CMS\Core\Core\SystemEnvironmentBuilder;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Http\ServerRequest;
 
 final class FinalizeTest extends AbstractTargetTestCase
 {
+    protected array $configurationToUseInTestInstance = [
+        'SYS' => ['caching' => ['cacheConfigurations' => ['pages' => ['backend' => Typo3DatabaseBackend::class]]]],
+    ];
+
     #[Test]
     public function theTargetFollowsTheSortingOfTheSourceWithoutTouchingUnchangedRecords(): void
     {
@@ -30,6 +36,28 @@ final class FinalizeTest extends AbstractTargetTestCase
         self::assertSyncSucceeded($this->sync('pages'));
         self::assertSame($before, $this->synced('pages'), 'a run without changes writes nothing');
         self::assertSame($history, $this->get(ConnectionPool::class)->getConnectionForTable('sys_history')->count('uid', 'sys_history', []));
+    }
+
+    #[Test]
+    public function aContentSortingChangeInvalidatesTheOwningPageCache(): void
+    {
+        $cacheManager = $this->get(CacheManager::class);
+        self::assertSyncSucceeded($this->sync('pages'));
+        self::assertSyncSucceeded($this->sync('tt_content'));
+        self::assertSyncSucceeded($this->sync('tt_content'));
+        $page = (int)$this->synced('tt_content')['test:tt_content:2']['pid'];
+        $cache = $cacheManager->getCache('pages');
+        $cache->set('content-sorting', 'cached', ['pageId_' . $page]);
+        $cache->set('unrelated-page', 'untouched', ['pageId_102']);
+        self::assertSame('cached', $cache->get('content-sorting'));
+        self::assertSyncSucceeded($this->sync('tt_content'));
+        self::assertSame('cached', $cache->get('content-sorting'), 'unchanged sorting keeps the cache');
+
+        $this->changeSource('tt_content', 2, ['sorting' => 1024]);
+        self::assertSyncSucceeded($this->sync('tt_content'));
+
+        self::assertFalse($cache->get('content-sorting'));
+        self::assertSame('untouched', $cache->get('unrelated-page'));
     }
 
     #[Test]
