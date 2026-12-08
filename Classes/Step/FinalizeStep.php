@@ -60,7 +60,8 @@ final class FinalizeStep extends AbstractStep
             $local = $this->localRecords($table, $sourceId);
         }
         $connection = $this->connectionPool->getConnectionForTable($table);
-        $changedSorting = [];
+        $changedPages = [];
+        $pids = array_column($local, 'pid', 'uid');
         foreach ($meta as $uid => $sync) {
             $row = $local[OriginColumn::key($sourceId, $table, $uid)] ?? null;
             if ($row === null) {
@@ -85,18 +86,23 @@ final class FinalizeStep extends AbstractStep
             }
             $connection->update($table, $values, ['uid' => (int)$row['uid']]);
             if ($sortby !== null && isset($values[$sortby])) {
-                $changedSorting['pageId_' . (int)$row['pid']] = true;
+                $changedPages['pageId_' . (int)$row['pid']] = true;
+            }
+            foreach (array_intersect_key($values, $parentFields) as $column => $parent) {
+                foreach (array_filter([(int)$row['pid'], (int)($pids[(int)$row[$column]] ?? 0), (int)($pids[(int)$parent] ?? 0)]) as $pid) {
+                    $changedPages['pageId_' . $pid] = true;
+                }
             }
             if (array_intersect_key($values, array_flip($linkColumns)) !== []) {
                 $this->referenceIndex->updateRefIndexTable($table, (int)$row['uid']);
             }
         }
 
-        if ($changedSorting !== []) {
+        if ($changedPages !== []) {
             if ($table === 'pages') {
                 $this->cacheManager->flushCachesInGroup('pages');
             } else {
-                $this->cacheManager->flushCachesInGroupByTags('pages', array_keys($changedSorting));
+                $this->cacheManager->flushCachesInGroupByTags('pages', array_keys($changedPages));
             }
         }
         $this->clearReferenceOverrides($table, $sourceId, $local);

@@ -61,6 +61,28 @@ final class FinalizeTest extends AbstractTargetTestCase
     }
 
     #[Test]
+    public function anInlineParentChangeInvalidatesTheOwningPageCache(): void
+    {
+        $cacheManager = $this->get(CacheManager::class);
+        self::assertSyncSucceeded($this->sync('pages'));
+        self::assertSyncSucceeded($this->sync('tt_content'));
+        self::assertSyncSucceeded($this->sync('tt_content'));
+        $page = (int)$this->synced('tt_content')['test:tt_content:3']['pid'];
+        $cache = $cacheManager->getCache('pages');
+        $cache->set('inline-parent', 'cached', ['pageId_' . $page]);
+        $cache->set('unrelated-page', 'untouched', ['pageId_102']);
+        self::assertSyncSucceeded($this->sync('tt_content'));
+        self::assertSame('cached', $cache->get('inline-parent'), 'an unchanged parent keeps the cache');
+
+        $this->changeSource('tt_content', 3, ['tx_synctest_parent' => 0]);
+        self::assertSyncSucceeded($this->sync('tt_content'));
+
+        self::assertSame(0, (int)$this->synced('tt_content')['test:tt_content:3']['tx_synctest_parent']);
+        self::assertFalse($cache->get('inline-parent'));
+        self::assertSame('untouched', $cache->get('unrelated-page'));
+    }
+
+    #[Test]
     public function slugsFollowMovesBelowPagesCreatedInTheSameRunAtEveryLevel(): void
     {
         self::assertSyncSucceeded($this->sync('pages'));
