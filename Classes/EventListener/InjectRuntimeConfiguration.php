@@ -13,6 +13,7 @@ use MaikSchneider\TcaApiSync\Target\SyncConfiguration;
 use TYPO3\CMS\Core\Attribute\AsEventListener;
 use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
+use TYPO3\CMS\Core\Database\Query\Restriction\DeletedRestriction;
 use TYPO3\CMS\Core\Site\SiteFinder;
 
 /**
@@ -101,6 +102,7 @@ final readonly class InjectRuntimeConfiguration
 
         $anchor = $candidates[0][0];
         $qb = $this->connectionPool->getQueryBuilderForTable('pages');
+        $qb->getRestrictions()->removeAll()->add(new DeletedRestriction());
         $page = $qb->select('doktype')
             ->from('pages')
             ->where($qb->expr()->eq('uid', $qb->createNamedParameter($anchor, Connection::PARAM_INT)))

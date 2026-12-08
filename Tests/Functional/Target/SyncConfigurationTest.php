@@ -86,4 +86,13 @@ final class SyncConfigurationTest extends AbstractTargetTestCase
 
         self::assertStringNotContainsString($this->apiKey, serialize($event->getParameters()));
     }
+
+    #[Test]
+    public function aHiddenTargetRootReceivesTheRecords(): void
+    {
+        $this->changeSource('pages', 100, ['hidden' => 1]);
+
+        self::assertSyncSucceeded($this->sync('pages'));
+        self::assertCount(4, $this->synced('pages'));
+    }
 }
