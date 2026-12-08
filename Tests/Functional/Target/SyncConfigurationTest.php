@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace MaikSchneider\TcaApiSync\Tests\Functional\Target;
 
+use Cobweb\ExternalImport\Domain\Repository\ConfigurationRepository;
+use Cobweb\ExternalImport\Event\ProcessConnectorParametersEvent;
 use MaikSchneider\TcaApiSync\Tests\Functional\AbstractTargetTestCase;
 use PHPUnit\Framework\Attributes\Test;
+use Psr\EventDispatcher\EventDispatcherInterface;
 use Psr\Log\LogLevel;
 use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Log\Writer\FileWriter;
@@ -70,5 +73,16 @@ final class SyncConfigurationTest extends AbstractTargetTestCase
         self::assertSyncAborted($messages);
         self::assertSame([], $this->requests);
         self::assertSame([], $this->synced('tt_content'));
+    }
+
+    #[Test]
+    public function theApiKeyStaysOutOfTheParametersOutsideARun(): void
+    {
+        // The external_import backend module shows the processed parameters of a configuration
+        $configuration = $this->get(ConfigurationRepository::class)->findConfigurationObject('tt_content', 'test');
+        $event = new ProcessConnectorParametersEvent($configuration->getGeneralConfigurationProperty('parameters'), $configuration);
+        $this->get(EventDispatcherInterface::class)->dispatch($event);
+
+        self::assertStringNotContainsString($this->apiKey, serialize($event->getParameters()));
     }
 }

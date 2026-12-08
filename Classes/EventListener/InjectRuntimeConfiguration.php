@@ -54,7 +54,8 @@ final readonly class InjectRuntimeConfiguration
     public function connectorParameters(ProcessConnectorParametersEvent $event): void
     {
         $sync = $this->syncConfiguration($event->getExternalConfiguration());
-        if ($sync === null) {
+        // The external_import backend module processes the parameters to display them
+        if ($sync === null || !SyncContext::isActive()) {
             return;
         }
 
