@@ -56,6 +56,9 @@ priority.
     Byte-identical source files therefore become one local file; each
     metadata field keeps the last non-null source value synchronised.
     Use a dedicated folder to avoid overwriting metadata of local files.
+    The folder match follows the database collation: with a case-insensitive
+    collation, a sibling folder that differs only in case (``/SYNC/`` next to
+    ``/sync/``) counts as part of the folder.
 
 ``links()``
     Columns whose ``t3://`` links are rewritten. Map link handler
