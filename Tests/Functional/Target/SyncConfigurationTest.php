@@ -71,6 +71,7 @@ final class SyncConfigurationTest extends AbstractTargetTestCase
         $messages = $this->sync('tt_content');
 
         self::assertSyncAborted($messages);
+        self::assertStringContainsString('"SYNC_TEST_KEY" is not set', implode("\n", array_merge(...array_values($messages))));
         self::assertSame([], $this->requests);
         self::assertSame([], $this->synced('tt_content'));
     }

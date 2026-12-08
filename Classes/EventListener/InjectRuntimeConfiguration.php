@@ -38,6 +38,9 @@ final readonly class InjectRuntimeConfiguration
 
         try {
             [$anchor, $sourceRoot] = $this->anchorAndSourceRoot($sync);
+            // external_import drops the message of an exception thrown while it processes the connector parameters
+            $this->environment($sync['urlEnv']);
+            $this->environment($sync['apiKeyEnv']);
         } catch (CriticalFailureException $e) {
             SyncContext::finish($sync['sourceId'], $configuration->getTable(), true);
             throw $e;
