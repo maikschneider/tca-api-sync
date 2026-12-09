@@ -155,6 +155,40 @@ final class DeletionGuardTest extends AbstractTargetTestCase
     }
 
     #[Test]
+    public function aLocalChildInTheLanguageOfADeletedPageTranslationIsRescuedWhenItsParentSurvives(): void
+    {
+        self::assertSyncSucceeded($this->sync('pages'));
+        $chapter = (int)$this->synced('pages')['test:pages:2']['uid'];
+        $dataHandler = $this->dataHandler([
+            'tt_content' => [
+                'NEW1' => ['pid' => $chapter, 'CType' => 'textpic', 'header' => 'Local note'],
+                'NEW2' => ['pid' => $chapter, 'CType' => 'textpic', 'header' => 'Lokaler Hinweis', 'sys_language_uid' => 1],
+            ],
+        ]);
+        self::assertSame([], $dataHandler->errorLog);
+        $parentDefault = (int)$dataHandler->substNEWwithIDs['NEW1'];
+        $parentTranslated = (int)$dataHandler->substNEWwithIDs['NEW2'];
+        // Core aligns a child's language with its parent on save, older records can still differ
+        $connection = $this->get(ConnectionPool::class)->getConnectionForTable('sys_file_reference');
+        $connection->insert('sys_file_reference', ['pid' => $chapter, 'sys_language_uid' => 1, 'uid_local' => 1, 'uid_foreign' => $parentDefault, 'tablenames' => 'tt_content', 'fieldname' => 'image']);
+        $mismatched = (int)$connection->lastInsertId();
+        $connection->insert('sys_file_reference', ['pid' => $chapter, 'sys_language_uid' => 1, 'uid_local' => 1, 'uid_foreign' => $parentTranslated, 'tablenames' => 'tt_content', 'fieldname' => 'image']);
+        $aligned = (int)$connection->lastInsertId();
+
+        $this->changeSource('pages', 5, ['hidden' => 1]);
+        self::assertSyncSucceeded($this->sync('pages'));
+
+        $collection = (int)$this->row('tt_content', $parentTranslated)['pid'];
+        self::assertSame('Orphaned local content', $this->row('pages', $collection)['title']);
+        self::assertSame(0, (int)$this->row('sys_file_reference', $mismatched)['deleted']);
+        self::assertSame($collection, (int)$this->row('sys_file_reference', $mismatched)['pid']);
+        self::assertSame($parentDefault, (int)$this->row('sys_file_reference', $mismatched)['uid_foreign']);
+        self::assertSame($chapter, (int)$this->row('tt_content', $parentDefault)['pid']);
+        self::assertSame(0, (int)$this->row('sys_file_reference', $aligned)['deleted']);
+        self::assertSame($collection, (int)$this->row('sys_file_reference', $aligned)['pid'], 'a child in scope goes with its parent');
+    }
+
+    #[Test]
     public function localTranslationsOfDeletedRecordsAreDeletedWithTheirOriginal(): void
     {
         $GLOBALS['TYPO3_CONF_VARS']['EXTENSIONS']['tca_api_sync']['deletion']['allowMass'] = 1;

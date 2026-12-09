@@ -96,6 +96,12 @@ final readonly class DeletionGuard
         $tables = $this->tablesOnPages();
         $parents = $pages;
         $translatedPages = $this->translatedPages($pages);
+        $languageRows = [];
+        foreach (array_keys($tables) as $table) {
+            foreach ($this->rowsInLanguages($table, $translatedPages) as $row) {
+                $languageRows[$table][(int)$row['uid']] = $row;
+            }
+        }
         while ($parents !== []) {
             $deletedPages = [...$deletedPages, ...$parents];
             $next = [];
@@ -111,8 +117,20 @@ final readonly class DeletionGuard
                 }
             }
             foreach ($tables as $table => $parentFields) {
-                foreach ([...$this->rowsOnPages($table, $parents), ...$this->rowsInLanguages($table, $translatedPages)] as $record) {
-                    if (($record[OriginColumn::NAME] ?? '') !== '' || array_filter(array_intersect_key($record, $parentFields)) !== []) {
+                $records = [];
+                foreach ($this->rowsOnPages($table, $parents) as $record) {
+                    if (array_filter(array_intersect_key($record, $parentFields)) === []) {
+                        $records[] = $record;
+                    }
+                }
+                foreach ($languageRows[$table] ?? [] as $record) {
+                    // Core deletes every record in the language, also a child whose parent stays
+                    if (!$this->hasParentIn($record, $parentFields, $languageRows)) {
+                        $records[] = $record;
+                    }
+                }
+                foreach ($records as $record) {
+                    if (($record[OriginColumn::NAME] ?? '') !== '') {
                         continue;
                     }
                     if ($this->isTranslation($table, $record)) {
@@ -123,7 +141,7 @@ final readonly class DeletionGuard
                 }
             }
             $parents = $next;
-            $translatedPages = [];
+            $languageRows = [];
         }
         foreach ($translations as $table => $records) {
             $pointerField = $GLOBALS['TCA'][$table]['ctrl']['transOrigPointerField'];
@@ -167,19 +185,20 @@ final readonly class DeletionGuard
 
     /**
      * Tables whose records can lie on a page, with the fields that point at
-     * an inline parent. A record with an inline parent goes with that parent.
-     * Inline children of synchronised tables are local records of their own.
+     * an inline parent and the parent tables behind them. A record with an
+     * inline parent goes with that parent. Inline children of synchronised
+     * tables are local records of their own.
      *
-     * @return array<string, array<string, true>>
+     * @return array<string, array<string, array<string, string>>> table => parent field => parent table => foreign_table_field
      */
     private function tablesOnPages(): array
     {
         $parentFields = [];
-        foreach ($GLOBALS['TCA'] as $columns) {
+        foreach ($GLOBALS['TCA'] as $parentTable => $columns) {
             foreach ($columns['columns'] ?? [] as $column) {
                 $config = $column['config'] ?? [];
                 if (\in_array($config['type'] ?? '', ['inline', 'file'], true) && isset($config['foreign_table'], $config['foreign_field'])) {
-                    $parentFields[$config['foreign_table']][$config['foreign_field']] = true;
+                    $parentFields[$config['foreign_table']][$config['foreign_field']][$parentTable] = $config['foreign_table_field'] ?? '';
                 }
             }
         }
@@ -191,6 +210,24 @@ final readonly class DeletionGuard
         }
 
         return $tables;
+    }
+
+    /**
+     * @param array<string, mixed> $record
+     * @param array<string, array<string, string>> $parentFields
+     * @param array<string, array<int, array<string, mixed>>> $rows
+     */
+    private function hasParentIn(array $record, array $parentFields, array $rows): bool
+    {
+        foreach ($parentFields as $field => $parentTables) {
+            foreach ($parentTables as $parentTable => $tableField) {
+                if (($tableField === '' || ($record[$tableField] ?? '') === $parentTable) && isset($rows[$parentTable][(int)($record[$field] ?? 0)])) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**
