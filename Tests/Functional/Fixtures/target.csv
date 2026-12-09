@@ -1,0 +1,11 @@
+"be_users"
+,"uid","pid","username","password","admin","disable","deleted"
+,2,0,"admin","$argon2i$v=19$m=65536,t=16,p=1$VEg4blFHTmpMUEpObzJnWg$q6hupiNzeDos4sMXBU5yypw+XAlGXYfkggTKYBjqODA",1,0,0
+,3,0,"editor","$argon2i$v=19$m=65536,t=16,p=1$VEg4blFHTmpMUEpObzJnWg$q6hupiNzeDos4sMXBU5yypw+XAlGXYfkggTKYBjqODA",0,0,0
+"pages"
+,"uid","pid","title","doktype","is_siteroot","sys_language_uid","l10n_parent","sorting","slug","tx_tcaapisync_origin"
+,100,0,"Target manual",1,1,0,0,256,"/",""
+,102,100,"Local chapter",1,0,0,0,512,"/local-chapter",""
+"tt_content"
+,"uid","pid","CType","colPos","header","sys_language_uid","l18n_parent","sorting","tx_tcaapisync_origin"
+,201,102,"text",0,"Local text",0,0,256,""

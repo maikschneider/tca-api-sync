@@ -1,0 +1,16 @@
+"sys_file_storage"
+,"uid","pid","name","driver","configuration","is_default","is_browsable","is_public","is_writable","is_online"
+,1,0,"fileadmin","Local","<?xml version=""1.0"" encoding=""utf-8"" standalone=""yes"" ?><T3FlexForms><data><sheet index=""sDEF""><language index=""lDEF""><field index=""basePath""><value index=""vDEF"">fileadmin/</value></field><field index=""pathType""><value index=""vDEF"">relative</value></field><field index=""caseSensitive""><value index=""vDEF"">1</value></field></language></sheet></data></T3FlexForms>",1,1,1,1,1
+,2,0,"private","Local","<?xml version=""1.0"" encoding=""utf-8"" standalone=""yes"" ?><T3FlexForms><data><sheet index=""sDEF""><language index=""lDEF""><field index=""basePath""><value index=""vDEF"">private/</value></field><field index=""pathType""><value index=""vDEF"">relative</value></field><field index=""caseSensitive""><value index=""vDEF"">1</value></field></language></sheet></data></T3FlexForms>",0,1,0,1,1
+"sys_file"
+,"uid","pid","storage","identifier","identifier_hash","folder_hash","name","extension","mime_type","type","size","sha1"
+,1,0,1,"/manual/screen.png","4c2b6e8b4c08bbd52b5e3b2a6b1d4c9a5f7d0e11","42099b4af021e53fd8fd4e056c2568d7c2e3ffa8","screen.png","png","image/png",2,68,"0b8c9b1a6d3c5e4f2a7b8c9d0e1f2a3b4c5d6e7f"
+,2,0,2,"/secret.png","5d3c7f9c5d19ccd63c6f4c3b7c2e5dab6a8e1f22","42099b4af021e53fd8fd4e056c2568d7c2e3ffa8","secret.png","png","image/png",2,68,"1c9dac2b7e4d6f5a3b8c9dae1f2a3b4c5d6e7f80"
+"sys_file_metadata"
+,"uid","pid","file","sys_language_uid","title","description","alternative"
+,1,0,1,0,"Screen","A screenshot","Screenshot of the editor"
+,2,0,2,0,"Secret","",""
+"sys_file_reference"
+,"uid","pid","uid_local","uid_foreign","tablenames","fieldname","sorting_foreign","title","alternative","crop","tx_synctest_focus"
+,1,1,1,1,"tt_content","image",1,"Overridden title",\NULL,"{""default"":{""cropArea"":{""x"":0,""y"":0,""width"":1,""height"":0.5}}}","{""x"":0.25,""y"":0.5}"
+,2,3,2,4,"tt_content","image",1,,,"",""

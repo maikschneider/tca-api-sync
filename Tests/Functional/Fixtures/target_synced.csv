@@ -1,0 +1,6 @@
+"pages"
+,"uid","pid","title","doktype","is_siteroot","sys_language_uid","l10n_parent","sorting","slug","tx_tcaapisync_origin"
+,101,100,"Synced chapter",1,0,0,0,256,"/synced-chapter","test:pages:2"
+"tt_content"
+,"uid","pid","CType","colPos","header","sys_language_uid","l18n_parent","sorting","tx_tcaapisync_origin"
+,200,101,"text",0,"Synced text",0,0,256,"test:tt_content:2"
