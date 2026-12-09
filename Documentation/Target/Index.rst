@@ -59,6 +59,9 @@ priority.
     The folder match follows the database collation: with a case-insensitive
     collation, a sibling folder that differs only in case (``/SYNC/`` next to
     ``/sync/``) counts as part of the folder.
+    Each local reference stores the uid of its source reference in
+    ``sys_file_reference.tx_tcaapisync_source_uid``, so a field can reference
+    the same file more than once, each reference with its own properties.
 
 ``links()``
     Columns whose ``t3://`` links are rewritten. Map link handler

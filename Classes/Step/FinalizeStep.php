@@ -144,15 +144,15 @@ final class FinalizeStep extends AbstractStep
      */
     private function clearReferenceOverrides(string $table, string $sourceId, array $local): void
     {
-        /** @var array<int, array<string, array<int, list<string>>>> $nullFields source uid => column => local file uid => fields */
+        /** @var array<int, array<string, array<int, list<string>>>> $nullFields source uid => column => source reference uid => fields */
         $nullFields = $this->getData()->getExtraData()[ImportFilesStep::NULL_REFERENCE_FIELDS] ?? [];
         foreach ($nullFields as $uid => $columns) {
             $row = $local[OriginColumn::key($sourceId, $table, $uid)] ?? null;
             if ($row === null) {
                 continue;
             }
-            foreach ($columns as $column => $files) {
-                foreach ($files as $file => $fields) {
+            foreach ($columns as $column => $references) {
+                foreach ($references as $reference => $fields) {
                     foreach ($fields as $field) {
                         $qb = $this->connectionPool->getQueryBuilderForTable('sys_file_reference');
                         $qb->update('sys_file_reference')
@@ -161,7 +161,7 @@ final class FinalizeStep extends AbstractStep
                                 $qb->expr()->eq('uid_foreign', $qb->createNamedParameter((int)$row['uid'], Connection::PARAM_INT)),
                                 $qb->expr()->eq('tablenames', $qb->createNamedParameter($table)),
                                 $qb->expr()->eq('fieldname', $qb->createNamedParameter($column)),
-                                $qb->expr()->eq('uid_local', $qb->createNamedParameter($file, Connection::PARAM_INT)),
+                                $qb->expr()->eq(ImportFilesStep::SOURCE_UID, $qb->createNamedParameter($reference, Connection::PARAM_INT)),
                                 $qb->expr()->isNotNull($field),
                             )
                             ->executeStatement();

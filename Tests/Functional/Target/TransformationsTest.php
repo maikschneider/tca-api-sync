@@ -100,6 +100,33 @@ final class TransformationsTest extends AbstractTargetTestCase
     }
 
     #[Test]
+    public function referencesToTheSameFileKeepTheirOwnOverridesOnTheFirstImport(): void
+    {
+        $this->addSecondReferenceToTheSameFile();
+
+        self::assertSyncSucceeded($this->sync('pages'));
+        self::assertSyncSucceeded($this->sync('tt_content'));
+
+        $this->assertBothReferencesKeepTheirOverrides((int)$this->synced('tt_content')['test:tt_content:1']['uid']);
+    }
+
+    #[Test]
+    public function referencesToTheSameFileKeepTheirOwnOverridesOnUpdate(): void
+    {
+        self::assertSyncSucceeded($this->sync('pages'));
+        self::assertSyncSucceeded($this->sync('tt_content'));
+        $content = (int)$this->synced('tt_content')['test:tt_content:1']['uid'];
+        $first = $this->references($content)[0]['uid'];
+
+        $this->addSecondReferenceToTheSameFile();
+        self::assertSyncSucceeded($this->sync('tt_content'));
+        self::assertSyncSucceeded($this->sync('tt_content'));
+
+        $references = $this->assertBothReferencesKeepTheirOverrides($content);
+        self::assertSame($first, $references[0]['uid'], 'the existing reference is updated, not replaced');
+    }
+
+    #[Test]
     public function aReferenceLinkPointsAtTheLocalRecord(): void
     {
         $this->changeSource('sys_file_reference', 1, ['link' => 't3://page?uid=3 _blank']);
@@ -237,6 +264,41 @@ final class TransformationsTest extends AbstractTargetTestCase
             sprintf('<a href="t3://page?uid=%d">Section</a> and Other', $pages['test:pages:3']['uid']),
             $pages['test:pages:2']['abstract'],
         );
+    }
+
+    /**
+     * A second reference to the file of reference 1 in the same field: it
+     * inherits the title that reference 1 overrides, and overrides the
+     * alternative text that reference 1 inherits.
+     */
+    private function addSecondReferenceToTheSameFile(): void
+    {
+        $this->get(ConnectionPool::class)->getConnectionForTable('sys_file_reference')->insert('sys_file_reference', [
+            'pid' => 1,
+            'uid_local' => 1,
+            'uid_foreign' => 1,
+            'tablenames' => 'tt_content',
+            'fieldname' => 'image',
+            'sorting_foreign' => 2,
+            'title' => null,
+            'alternative' => 'Own alternative',
+        ]);
+        $this->changeSource('tt_content', 1, ['image' => 2]);
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function assertBothReferencesKeepTheirOverrides(int $content): array
+    {
+        $references = $this->references($content);
+        usort($references, static fn (array $a, array $b): int => $a['sorting_foreign'] <=> $b['sorting_foreign']);
+        self::assertCount(2, $references);
+        self::assertSame($references[0]['uid_local'], $references[1]['uid_local'], 'one local file');
+        self::assertSame(['Overridden title', null], [$references[0]['title'], $references[0]['alternative']]);
+        self::assertSame([null, 'Own alternative'], [$references[1]['title'], $references[1]['alternative']]);
+
+        return $references;
     }
 
     /**
