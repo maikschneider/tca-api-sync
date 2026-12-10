@@ -318,12 +318,14 @@ final class SyncConfiguration
             $column . '_sha1' => ['field' => 'sha1'],
             $column . '_name' => ['field' => 'name'],
             $column . '_uid' => ['field' => 'uid'],
+            $column . '_reference' => ['field' => 'refUid'],
             $column . '_sorting' => ['field' => 'sorting'],
         ];
         foreach (ImportFilesStep::METADATA_FIELDS as $field) {
             $substructure[$column . '_meta_' . $field] = ['arrayPath' => 'metadata/' . $field];
         }
         $children = [
+            ImportFilesStep::SOURCE_UID => ['field' => $column . '_reference'],
             'uid_local' => ['field' => $column],
             'uid_foreign' => ['field' => '__parent.id__'],
             'tablenames' => ['value' => $this->table],
@@ -345,7 +347,7 @@ final class SyncConfiguration
                 'table' => 'sys_file_reference',
                 'columns' => $children,
                 'sorting' => ['source' => $column . '_sorting', 'target' => 'sorting_foreign'],
-                'controlColumnsForUpdate' => 'uid_local, uid_foreign, tablenames, fieldname',
+                'controlColumnsForUpdate' => ImportFilesStep::SOURCE_UID . ', uid_foreign, tablenames, fieldname',
                 'controlColumnsForDelete' => 'uid_foreign, tablenames, fieldname',
             ],
         ];

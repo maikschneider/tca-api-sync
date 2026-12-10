@@ -45,6 +45,12 @@ final class ImportFilesStep extends AbstractStep
      */
     public const NULL_REFERENCE_FIELDS = 'tca_api_sync_null_reference_fields';
 
+    /**
+     * Column with the uid of the source reference on a synchronised file
+     * reference. A field can reference the same file more than once.
+     */
+    public const SOURCE_UID = 'tx_tcaapisync_source_uid';
+
     /** @var array<string, int> "<source id>:<source file uid>" => local file uid, for links to files */
     private static array $importedFiles = [];
 
@@ -83,7 +89,7 @@ final class ImportFilesStep extends AbstractStep
                     self::$importedFiles[$sourceId . ':' . (int)($record[$column . '_uid'] ?? 0)] = $uid;
                     foreach ($record as $key => $value) {
                         if ($value === null && str_starts_with((string)$key, $column . '_ref_')) {
-                            $nullReferenceFields[(int)($record['_sync']['uid'] ?? 0)][$column][$uid][] = substr((string)$key, \strlen($column . '_ref_'));
+                            $nullReferenceFields[(int)($record['_sync']['uid'] ?? 0)][$column][(int)($record[$column . '_reference'] ?? 0)][] = substr((string)$key, \strlen($column . '_ref_'));
                         }
                     }
                 }
