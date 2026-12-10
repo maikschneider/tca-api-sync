@@ -209,19 +209,39 @@ final class TransformationsTest extends AbstractTargetTestCase
 
         self::assertSyncSucceeded($this->sync('pages'));
         self::assertSyncSucceeded($this->sync('tt_content'));
+        $this->assertLocalLinks();
+
+        self::assertSyncSucceeded($this->sync('tt_content'));
+        $this->assertLocalLinks();
+    }
+
+    #[Test]
+    public function aContentAnchorWithoutLocalContentIsDroppedUntilTheContentIsSynchronised(): void
+    {
+        $this->changeSource('pages', 2, ['abstract' => '<a href="t3://page?uid=3#c4">Section text</a>, <a href="t3://page?uid=3#top">Top</a>']);
+        $this->changeSource('tt_content', 2, ['header_link' => 't3://page?uid=3#c6 _blank']);
+
+        self::assertSyncSucceeded($this->sync('pages'));
         self::assertSyncSucceeded($this->sync('tt_content'));
 
-        $pages = $this->synced('pages');
-        $content = $this->synced('tt_content');
-        $file = (int)$this->references((int)$content['test:tt_content:1']['uid'])[0]['uid_local'];
+        $page = $this->synced('pages')['test:pages:3']['uid'];
         self::assertSame(
-            sprintf(
-                '<p><a href="t3://page?uid=%d">Section</a>, <a href="t3://page?uid=100#c1">Start</a>, <a href="t3://record?identifier=synctest&amp;uid=%d">Section text</a>, Other and <a href="t3://file?uid=%d">Screen</a>.</p>',
-                $pages['test:pages:3']['uid'],
-                $content['test:tt_content:4']['uid'],
-                $file,
-            ),
-            $content['test:tt_content:2']['bodytext'],
+            sprintf('<a href="t3://page?uid=%d">Section text</a>, <a href="t3://page?uid=%d#top">Top</a>', $page, $page),
+            $this->synced('pages')['test:pages:2']['abstract'],
+            'content is synchronised after the pages',
+        );
+        self::assertSame(
+            sprintf('t3://page?uid=%d _blank', $page),
+            $this->synced('tt_content')['test:tt_content:2']['header_link'],
+            'content outside the synchronised tree',
+        );
+
+        self::assertSyncSucceeded($this->sync('pages'));
+
+        self::assertSame(
+            sprintf('<a href="t3://page?uid=%d#c%d">Section text</a>, <a href="t3://page?uid=%d#top">Top</a>', $page, $this->synced('tt_content')['test:tt_content:4']['uid'], $page),
+            $this->synced('pages')['test:pages:2']['abstract'],
+            'the next run restores the anchor',
         );
     }
 
@@ -263,6 +283,23 @@ final class TransformationsTest extends AbstractTargetTestCase
         self::assertSame(
             sprintf('<a href="t3://page?uid=%d">Section</a> and Other', $pages['test:pages:3']['uid']),
             $pages['test:pages:2']['abstract'],
+        );
+    }
+
+    private function assertLocalLinks(): void
+    {
+        $pages = $this->synced('pages');
+        $content = $this->synced('tt_content');
+        $file = (int)$this->references((int)$content['test:tt_content:1']['uid'])[0]['uid_local'];
+        self::assertSame(
+            sprintf(
+                '<p><a href="t3://page?uid=%d">Section</a>, <a href="t3://page?uid=100#c%d">Start</a>, <a href="t3://record?identifier=synctest&amp;uid=%d">Section text</a>, Other and <a href="t3://file?uid=%d">Screen</a>.</p>',
+                $pages['test:pages:3']['uid'],
+                $content['test:tt_content:1']['uid'],
+                $content['test:tt_content:4']['uid'],
+                $file,
+            ),
+            $content['test:tt_content:2']['bodytext'],
         );
     }
 

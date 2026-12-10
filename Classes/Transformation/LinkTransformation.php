@@ -18,6 +18,7 @@ use TYPO3\CMS\Core\Database\Query\Restriction\DeletedRestriction;
  * Points t3:// links of a text or link field at the local records:
  *
  * - `t3://page` to the synchronised page (the source root to the anchor),
+ *   a `#c<uid>` fragment to the synchronised content element or none,
  * - `t3://record` to the synchronised record of the table its identifier is
  *   mapped to,
  * - `t3://file` and `data-htmlarea-file-uid` to a file imported in this run.
@@ -111,6 +112,10 @@ final class LinkTransformation implements ImporterAwareInterface
             return null;
         }
         $query['uid'] = $local;
+        if ($type === 'page' && \is_string($fragment) && preg_match('/^c(\d+)$/', $fragment, $content)) {
+            $localContent = $this->localUid($sourceId, 'tt_content', (int)$content[1]);
+            $fragment = $localContent === null ? null : 'c' . rawurlencode((string)$localContent);
+        }
 
         return 't3://' . $type . '?' . http_build_query($query) . (\is_string($fragment) ? '#' . $fragment : '');
     }

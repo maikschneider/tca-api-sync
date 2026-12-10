@@ -24,7 +24,10 @@ How it works
     and it marks the record as synchronised.
 *   Files are downloaded as originals into a local folder and reused by their
     SHA1. Links (``t3://page``, ``t3://record``, ``t3://file``) are rewritten
-    to the local records.
+    to the local records, a content anchor (``#c<uid>``) to the local content
+    element. A link loses an anchor whose content element has no local copy
+    yet, such as a page link to content synchronised after the pages; the
+    next run of that table restores it.
 *   Synchronised records are locked in the target backend. Only a running
     synchronisation may change them.
 
